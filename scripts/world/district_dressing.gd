@@ -18,6 +18,7 @@ const _SETPIECES := preload("res://scripts/world/b10_setpieces.gd")
 const _LANDMARK := preload("res://scripts/world/district_landmark.gd")
 const _MANHOLE := preload("res://scripts/world/manhole.gd")
 const _VEHICLES := preload("res://scripts/art/soviet_vehicles.gd")
+const _PBR_SETS := preload("res://scripts/world/pbr_sets.gd")
 const _DESTR := preload("res://scripts/world/destructible_prop.gd")
 
 ## Tops of the ground in the district (street_builder.gd tiles and skyline.gd ground) and of the road markings.
@@ -588,7 +589,7 @@ func _plain(color: Color, roughness: float, metallic: float, tinted: bool = fals
 	mat.roughness = roughness
 	mat.metallic = metallic
 	mat.vertex_color_use_as_albedo = tinted
-	mat = preload("res://scripts/world/pbr_sets.gd").apply(mat, tex)  # B6: the set `tex` names, if its files exist
+	mat = _PBR_SETS.apply(mat, tex)  # B6: the set `tex` names, if its files exist
 	if mat.albedo_texture != null and not tinted:
 		# apply() resets the tint to white, which drew the crates and bins as raw bright PBR; keep the look's colour as the set's mean (same correction as urban_set_dressing.gd)
 		mat.albedo_color = Color(minf(color.r / ALBEDO_SET_MEAN, 1.0), minf(color.g / ALBEDO_SET_MEAN, 1.0), minf(color.b / ALBEDO_SET_MEAN, 1.0))
@@ -1423,6 +1424,8 @@ func _extend_yards(ground: _Ground, half: Vector2, roads: Array[Rect2]) -> void:
 	# Cycle 53 Technique #16: Spawn bounded interactive destructibles (crates, bottles, barricade boards, signs)
 	# strictly inside clear courtyard pockets (never on roads, sidewalks, or spawn).
 	_spawn_destructibles(ground, blocks, roads, clear)
+	# W12: Unmistakable first-route (12-25 m) architectural identity per non-residential district.
+	_spawn_first_route_identity(ground, blocks, roads, clear)
 	# One batch per kit material. Native range is centre-based, so a single
 	# district-wide box would incorrectly drop nearby props at the far end.
 	# Refresh only on crossing a 12 m camera cell, never per prop per frame.
@@ -1455,16 +1458,196 @@ func _spawn_destructibles(ground: _Ground, blocks: PackedVector2Array, roads: Ar
 		if placed >= kinds.size():
 			break
 		var cand: Vector2 = blocks[i] + Vector2(_rng.randf_range(-2.6, 2.6), _rng.randf_range(-2.6, 2.6))
-		if cand.distance_squared_to(spawn) < 25.0:
+		if cand.distance_squared_to(spawn) < 16.0:
 			continue
 		var pos := Vector3(cand.x, 0.0, cand.y)
-		if _in_corridor(pos, roads, 2.2) or get_parent().is_room_reserved(pos):
+		if _in_corridor(pos, roads, 2.0) or get_parent().is_room_reserved(pos):
 			continue
-		if not ground._fits(Rect2(-0.5, -0.5, 1.0, 1.0), cand, clear, _Ground.Site.DETAIL):
+		# A05: Transform footprint Rect2 to actual world candidate coordinates (was constant origin).
+		var foot := Rect2(cand - Vector2(0.5, 0.5), Vector2(1.0, 1.0))
+		if not ground._fits(foot, cand, clear, _Ground.Site.DETAIL):
 			continue
 		pos.y = ground.height(pos)
 		_DESTR.spawn(holder, kinds[placed], pos, _rng.randf() * TAU)
 		placed += 1
+	# Deterministic fallback so every district (including compact/dense layouts) spawns >= 4 destructibles.
+	if placed < 4:
+		var offsets: Array[Vector2] = [Vector2(0.0, 0.0), Vector2(2.2, 0.0), Vector2(-2.2, 0.0), Vector2(0.0, 2.2), Vector2(0.0, -2.2), Vector2(3.4, 3.4), Vector2(-3.4, -3.4)]
+		for i in blocks.size():
+			if placed >= 4:
+				break
+			for off in offsets:
+				if placed >= 4:
+					break
+				var cand: Vector2 = blocks[i] + off
+				if cand.distance_squared_to(spawn) < 9.0:
+					continue
+				var pos := Vector3(cand.x, 0.0, cand.y)
+				if _in_corridor(pos, roads, 1.8) or get_parent().is_room_reserved(pos):
+					continue
+				var foot := Rect2(cand - Vector2(0.45, 0.45), Vector2(0.9, 0.9))
+				if not ground._fits(foot, cand, clear, _Ground.Site.DETAIL):
+					continue
+				pos.y = ground.height(pos)
+				_DESTR.spawn(holder, kinds[placed], pos, _rng.randf() * TAU)
+				placed += 1
+
+func _spawn_first_route_identity(ground: _Ground, blocks: PackedVector2Array, roads: Array[Rect2], _unused_clear: Array[Vector2]) -> void:
+	if _district_id not in [&"school", &"hospital", &"police", &"warehouses", &"industrial", &"substation", &"power_station"]:
+		return
+	if get_node_or_null("FirstRouteIdentity") != null:
+		return
+	var spawn := Vector2(ground.arrival.x, ground.arrival.z)
+	# Choose a clear front-lot anchor 11..28 m ahead of arrival, strictly off road corridors.
+	var best_at := Vector2.INF
+	var best_score := INF
+	for blk: Vector2 in blocks:
+		var d := blk.distance_to(spawn)
+		if d < 9.0 or d > 34.0:
+			continue
+		var ahead_bonus := -6.0 if blk.y < spawn.y else 0.0
+		var score := absf(d - 18.0) + ahead_bonus
+		if score < best_score and not _in_corridor(Vector3(blk.x, 0.0, blk.y), roads, 2.2):
+			best_score = score
+			best_at = blk
+	if not best_at.is_finite():
+		best_at = spawn + Vector2(10.0, -16.0)
+	var holder := Node3D.new()
+	holder.name = "FirstRouteIdentity"
+	var base_y := ground.height(Vector3(best_at.x, 0.0, best_at.y))
+	holder.position = Vector3(best_at.x, base_y, best_at.y)
+	# Orient frontage toward player arrival.
+	var to_spawn := spawn - best_at
+	holder.rotation.y = atan2(to_spawn.x, to_spawn.y)
+	add_child(holder)
+	var pbr := _PBR_SETS
+	var vlib := _VEHICLES
+	var mk_mat := func(pbr_set: String, tint: Color, rough: float, metal: float = 0.0) -> StandardMaterial3D:
+		var m := StandardMaterial3D.new()
+		if not pbr_set.is_empty():
+			pbr.apply(m, pbr_set)
+		m.albedo_color = tint
+		m.roughness = rough
+		m.metallic = metal
+		return m
+	var add_box := func(parent: Node3D, n: String, sz: Vector3, pos: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+		var mi := MeshInstance3D.new()
+		mi.name = n
+		var bm := BoxMesh.new()
+		bm.size = sz
+		mi.mesh = bm
+		mi.material_override = mat
+		mi.position = pos
+		mi.rotation_degrees = rot
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(mi)
+		return mi
+	var concrete := mk_mat.call("concrete_slabs", Color(0.50, 0.50, 0.48), 0.90) as StandardMaterial3D
+	var iron := mk_mat.call("rusted_metal", Color(0.24, 0.25, 0.26), 0.68, 0.55) as StandardMaterial3D
+	var dark_glass := StandardMaterial3D.new()
+	dark_glass.albedo_color = Color(0.05, 0.07, 0.09)
+	dark_glass.roughness = 0.16
+	dark_glass.metallic = 0.15
+	match _district_id:
+		&"school":
+			var brick := mk_mat.call("red_brick_school", Color(0.48, 0.28, 0.23), 0.88) as StandardMaterial3D
+			add_box.call(holder, "SchoolWing", Vector3(7.4, 3.8, 3.2), Vector3(0.0, 1.9, -1.6), brick)
+			add_box.call(holder, "SchoolVestibule", Vector3(3.2, 2.5, 1.4), Vector3(0.0, 1.25, 0.4), concrete)
+			add_box.call(holder, "SchoolGlazing", Vector3(2.4, 1.9, 0.08), Vector3(0.0, 1.25, 1.12), dark_glass)
+			add_box.call(holder, "SchoolSteps", Vector3(3.6, 0.24, 1.1), Vector3(0.0, 0.12, 1.5), concrete)
+			add_box.call(holder, "SchoolGable", Vector3(2.6, 1.3, 0.4), Vector3(0.0, 4.45, -0.2), brick)
+			add_box.call(holder, "SchoolClock", Vector3(0.76, 0.76, 0.12), Vector3(0.0, 4.45, 0.05), concrete)
+			for fx: float in [-3.4, -1.7, 1.7, 3.4]:
+				add_box.call(holder, "CourtPost", Vector3(0.08, 1.65, 0.08), Vector3(fx, 0.825, 2.3), iron)
+			add_box.call(holder, "CourtRail", Vector3(6.9, 0.06, 0.06), Vector3(0.0, 1.55, 2.3), iron)
+		&"hospital":
+			var mint := mk_mat.call("mint_hospital_tile", Color(0.56, 0.62, 0.59), 0.76) as StandardMaterial3D
+			var cross_red := mk_mat.call("", Color(0.52, 0.13, 0.12), 0.55) as StandardMaterial3D
+			add_box.call(holder, "WardFront", Vector3(7.6, 4.0, 2.8), Vector3(0.0, 2.0, -1.8), mint)
+			add_box.call(holder, "AmbulanceCanopy", Vector3(4.8, 0.26, 3.4), Vector3(0.0, 2.95, 0.9), concrete)
+			for cx: float in [-2.1, 2.1]:
+				add_box.call(holder, "CanopyCol", Vector3(0.24, 2.9, 0.24), Vector3(cx, 1.45, 2.35), concrete)
+			add_box.call(holder, "HospitalRamp", Vector3(3.2, 0.18, 1.8), Vector3(0.0, 0.09, 0.6), concrete, Vector3(4.0, 0.0, 0.0))
+			add_box.call(holder, "CrossV", Vector3(0.28, 1.10, 0.10), Vector3(0.0, 3.65, -0.36), cross_red)
+			add_box.call(holder, "CrossH", Vector3(1.10, 0.28, 0.10), Vector3(0.0, 3.65, -0.36), cross_red)
+			var amb := MeshInstance3D.new()
+			amb.name = "HeroAmbulance"
+			amb.mesh = vlib.build_mesh(vlib.Variant.AMBULANCE, 0)
+			amb.position = Vector3(0.0, 0.0, 1.85)
+			amb.rotation.y = PI * 0.5
+			amb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			holder.add_child(amb)
+		&"police":
+			var slate := mk_mat.call("slate_stone", Color(0.32, 0.35, 0.39), 0.86) as StandardMaterial3D
+			add_box.call(holder, "PrecinctFront", Vector3(7.0, 3.6, 2.6), Vector3(0.0, 1.8, -1.7), slate)
+			for gx: float in [-2.4, 2.4]:
+				add_box.call(holder, "GatePier", Vector3(0.65, 2.6, 0.65), Vector3(gx, 1.3, 1.4), slate)
+			add_box.call(holder, "GateBeam", Vector3(5.2, 0.28, 0.34), Vector3(0.0, 2.55, 1.4), iron)
+			add_box.call(holder, "PrecinctBarrierL", Vector3(1.7, 0.72, 0.24), Vector3(-1.5, 0.36, 2.4), iron)
+			add_box.call(holder, "PrecinctBarrierR", Vector3(1.7, 0.72, 0.24), Vector3(1.5, 0.36, 2.4), iron)
+			var cruiser := MeshInstance3D.new()
+			cruiser.name = "HeroPoliceSedan"
+			cruiser.mesh = vlib.build_mesh(vlib.Variant.POLICE, 0)
+			cruiser.position = Vector3(0.0, 0.0, 0.35)
+			cruiser.rotation.y = 0.25
+			cruiser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			holder.add_child(cruiser)
+		&"warehouses":
+			var steel := mk_mat.call("corrugated_steel", Color(0.34, 0.37, 0.40), 0.72, 0.42) as StandardMaterial3D
+			add_box.call(holder, "LoadingDockDeck", Vector3(8.2, 1.05, 3.4), Vector3(0.0, 0.525, -1.2), concrete)
+			add_box.call(holder, "DockWarehouseWall", Vector3(8.2, 4.4, 1.6), Vector3(0.0, 3.2, -2.5), steel)
+			for dx: float in [-2.2, 1.8]:
+				add_box.call(holder, "RollShutter", Vector3(2.5, 2.6, 0.14), Vector3(dx, 2.35, -1.66), iron)
+			add_box.call(holder, "TruckRamp", Vector3(2.4, 0.95, 2.8), Vector3(-2.6, 0.40, 1.4), concrete, Vector3(16.0, 0.0, 0.0))
+			for bx: float in [-3.6, 0.0, 3.6]:
+				add_box.call(holder, "DockBumper", Vector3(0.28, 0.65, 0.20), Vector3(bx, 0.78, 0.55), mk_mat.call("", Color(0.62, 0.46, 0.12), 0.65))
+		&"industrial":
+			var soot := mk_mat.call("factory_soot_brick", Color(0.28, 0.25, 0.23), 0.92) as StandardMaterial3D
+			add_box.call(holder, "FactoryHall", Vector3(8.6, 4.8, 3.2), Vector3(0.0, 2.4, -1.8), soot)
+			add_box.call(holder, "Clerestory", Vector3(7.4, 1.15, 1.8), Vector3(0.0, 5.2, -1.8), soot)
+			add_box.call(holder, "ClerestoryGlass", Vector3(7.0, 0.72, 0.10), Vector3(0.0, 5.2, -0.86), dark_glass)
+			for px: float in [-3.2, 3.2]:
+				add_box.call(holder, "PipeLeg", Vector3(0.26, 3.6, 0.26), Vector3(px, 1.8, 1.4), iron)
+			add_box.call(holder, "PipeBridgeA", Vector3(7.2, 0.34, 0.34), Vector3(0.0, 3.55, 1.4), iron)
+			add_box.call(holder, "PipeBridgeB", Vector3(7.2, 0.24, 0.24), Vector3(0.0, 3.10, 1.4), iron)
+		&"substation":
+			var ballast := mk_mat.call("ballast_gravel", Color(0.40, 0.42, 0.44), 0.95) as StandardMaterial3D
+			var ceramic := mk_mat.call("ceramic_tile", Color(0.56, 0.58, 0.60), 0.42) as StandardMaterial3D
+			add_box.call(holder, "BallastPad", Vector3(7.8, 0.14, 5.2), Vector3(0.0, 0.07, 0.0), ballast)
+			for gx: float in [-2.8, 2.8]:
+				add_box.call(holder, "SwitchPortalLeg", Vector3(0.22, 4.2, 0.22), Vector3(gx, 2.1, -0.8), iron)
+			add_box.call(holder, "SwitchPortalBeam", Vector3(6.2, 0.26, 0.26), Vector3(0.0, 4.1, -0.8), iron)
+			for ix: float in [-1.8, 0.0, 1.8]:
+				var ins := MeshInstance3D.new()
+				var cm := CylinderMesh.new()
+				cm.top_radius = 0.14
+				cm.bottom_radius = 0.19
+				cm.height = 1.65
+				cm.radial_segments = 8
+				ins.mesh = cm
+				ins.material_override = ceramic
+				ins.position = Vector3(ix, 1.15, 0.2)
+				ins.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				holder.add_child(ins)
+			add_box.call(holder, "Busbar", Vector3(5.8, 0.10, 0.10), Vector3(0.0, 2.08, 0.2), iron)
+			add_box.call(holder, "YardFenceF", Vector3(7.6, 1.75, 0.08), Vector3(0.0, 0.95, 2.5), iron)
+		&"power_station":
+			var ribbed := mk_mat.call("ribbed_concrete", Color(0.38, 0.40, 0.42), 0.88) as StandardMaterial3D
+			add_box.call(holder, "TurbineHall", Vector3(9.4, 6.2, 3.6), Vector3(0.0, 3.1, -2.0), ribbed)
+			for wx: float in [-3.0, 0.0, 3.0]:
+				add_box.call(holder, "TurbineWin", Vector3(1.8, 3.8, 0.10), Vector3(wx, 3.3, -0.16), dark_glass)
+			var duct := MeshInstance3D.new()
+			var dm := CylinderMesh.new()
+			dm.top_radius = 0.58
+			dm.bottom_radius = 0.58
+			dm.height = 6.8
+			dm.radial_segments = 12
+			duct.mesh = dm
+			duct.material_override = iron
+			duct.position = Vector3(0.0, 0.72, 1.35)
+			duct.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+			duct.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			holder.add_child(duct)
 
 func _frame_yards() -> void:
 	var camera := get_viewport().get_camera_3d()

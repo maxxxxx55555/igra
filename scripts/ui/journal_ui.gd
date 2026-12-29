@@ -318,6 +318,8 @@ func _play_tape() -> void:
 		_tape.process_mode = Node.PROCESS_MODE_ALWAYS
 		add_child(_tape)
 	AudioManager.play_sfx(preload("res://assets/audio/menu_canon/sfx_ui_brass_click.ogg"), -15.0, &"UI")
+	if not is_instance_valid(AudioManager) or not AudioManager.ensure_voice_slot():
+		return
 	_tape.volume_db = -60.0
 	_tape.play(TAPE_FROM)
 	_tape_fade = _tape.create_tween()

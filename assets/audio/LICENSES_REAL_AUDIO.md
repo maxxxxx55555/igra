@@ -302,8 +302,6 @@ Edited, crossfaded and normalized to 48 kHz Vorbis.
 - `assets/audio/sfx/ui_hover.ogg` — Kenney (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/cloth1.ogg
 - `assets/audio/sfx/ui_save.ogg` — Kenney (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/bookClose.ogg
 - `assets/audio/sfx/ui_save.ogg` — Kenney (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/metalClick.ogg
-- `assets/audio/sfx/ui_tab.ogg` — Kenney (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/switch1.ogg
-- `assets/audio/sfx/ui_tab.ogg` — Kenney (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactMetal_light_000.ogg
 - `assets/audio/sfx/ui_xp_tick.ogg` — Kenney (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/mouseclick1.ogg
 - `assets/audio/sfx/ui_xp_tick.ogg` — Kenney (CC0-1.0) — https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactMetal_light_000.ogg
 - `assets/audio/sfx/weapons/pistol_distant.ogg` — The Free Firearm Sound Library (CC0-1.0) — https://raw.githubusercontent.com/petroulacl/fps-asset-kit/a19b7458a593598211c95ec46ef4eb4b6d1f94d7/sfx/firearm_sfx/Prepared%20SFX%20Library/1911/A_34P.wav
@@ -390,6 +388,10 @@ Edited, crossfaded and normalized to 48 kHz Vorbis.
 - `assets/audio/ambience/district_details/suburbs_dog_bark.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
 - `assets/audio/ambience/district_details/suburbs_porch_creak.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
 - `assets/audio/ambience/district_details/suburbs_wind_leaves.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+- `assets/audio/ambience/district_details/substation_isolator.ogg` — Last Streetlight project (Project original, CC0-1.0 equivalent) — Cycle 54 ceramic isolator & relay clunk cue
+- `assets/audio/sfx/sfx_break_wood.ogg` — Last Streetlight project (Project original, CC0-1.0 equivalent) — Cycle 54 wood-splinter break foley
+- `assets/audio/sfx/sfx_break_glass.ogg` — Last Streetlight project (Project original, CC0-1.0 equivalent) — Cycle 54 glass-shatter break foley
+- `assets/audio/sfx/sfx_break_metal.ogg` — Last Streetlight project (Project original, CC0-1.0 equivalent) — Cycle 54 metal-clang break foley
 - `assets/audio/ambience/district_details/warehouses_cargo_impact.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
 - `assets/audio/ambience/district_details/warehouses_chain_rattle.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
 - `assets/audio/ambience/district_details/warehouses_forklift_distant.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)

@@ -157,6 +157,27 @@ $p3 = $p3 -replace 'package/name="Last Streetlight"', 'package/name="TLS Perf Be
 
 Export-Apk -TargetPath $benchApk -Label 'MOBILE_BENCH_ONLY'
 
+# A07: Emit durable per-artifact SHA-256 + embedded-stamp receipt required BEFORE remote publish.
+$exportReceipt = [ordered]@{
+    schema = 1
+    source_commit = $head
+    artifacts = @{}
+}
+foreach ($pair in @(@('TLS_v2.0.0_ANDROID_FINAL.apk', $gameApk), @('TLS_v2.0.0_MOBILE_BENCH_ONLY.apk', $benchApk))) {
+    $aName = $pair[0]
+    $aPath = $pair[1]
+    $aSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $aPath).Hash.ToLower()
+    $aBytes = (Get-Item -LiteralPath $aPath).Length
+    $exportReceipt.artifacts[$aName] = @{
+        sha256 = $aSha
+        bytes = $aBytes
+        embedded_commit = $head
+    }
+}
+$exportReceiptPath = Join-Path $Out 'TLS_EXPORT_RECEIPT.json'
+[IO.File]::WriteAllText($exportReceiptPath, ($exportReceipt | ConvertTo-Json -Depth 4) + "`n", (New-Object Text.UTF8Encoding($false)))
+Write-Host "[A07] Wrote export receipt -> $exportReceiptPath"
+
 Set-Location -LiteralPath $Repo
 Remove-Item -LiteralPath $stage -Recurse -Force
 Write-Host "[G8-P1-02] DONE source_commit=$head"

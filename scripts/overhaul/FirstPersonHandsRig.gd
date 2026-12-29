@@ -129,10 +129,31 @@ func setup(player_node: Node3D) -> void:
 	call_deferred("_sync_flashlight_optics")
 
 
+func sync_blackout_now() -> void:
+	var stage_on := PowerGrid.get_stage(StringName(DistrictManager.current_district)) > 0
+	var lamp := _LAMPS.near_lamp(_cam) if (stage_on and is_instance_valid(_cam)) else Vector4(0.0, 1.0, 0.0, 0.0)
+	_rendered_lamp = lamp
+	for pm: ShaderMaterial in [_body_mat, _glove_mat, _pipe_mat, _tape_mat, _sleeve_mat]:
+		if pm != null:
+			pm.set_shader_parameter(&"lamp_near", lamp)
+
+func _sync_near_lamp() -> void:
+	if not is_instance_valid(_cam):
+		return
+	var stage_on := PowerGrid.get_stage(StringName(DistrictManager.current_district)) > 0
+	var lamp := _LAMPS.near_lamp(_cam) if stage_on else Vector4(0.0, 1.0, 0.0, 0.0)
+	if not lamp.is_equal_approx(_rendered_lamp):
+		_rendered_lamp = lamp
+		for pm: ShaderMaterial in [_body_mat, _glove_mat, _pipe_mat, _tape_mat, _sleeve_mat]:
+			if pm != null:
+				pm.set_shader_parameter(&"lamp_near", lamp)
+
 func _on_flashlight_state_changed(enabled: bool) -> void:
 	if enabled != _signal_fl_on:
 		_click = 0.0
 	_signal_fl_on = enabled
+	if not enabled:
+		sync_blackout_now()
 
 
 ## A draw can land after this frame's _process, or while the tree is paused.
@@ -623,7 +644,7 @@ func _process(delta: float) -> void:
 		var gp := clampf(_use_gesture_t / maxf(0.01, _use_gesture_dur), 0.0, 1.0)
 		var gbell := sin(gp * PI)
 		gest_dip = 0.08 * gbell
-		gest_fwd = 0.11 * gbell if _use_gesture_kind == &"throw" else -0.03 * gbell
+		gest_fwd = 0.11 * gbell if _use_gesture_kind in [&"throw", &"throw_molotov", &"throw_firework"] else -0.03 * gbell
 		# P1-04.06 / P2-04.09: Drive visible left/off-hand gesture with distinct motion per action, even when armed!
 		if act_hand_node != null:
 			act_hand_node.visible = true
@@ -632,15 +653,44 @@ func _process(delta: float) -> void:
 				prop_mi.set_meta(&"kind", _use_gesture_kind)
 				var prop_mat := StandardMaterial3D.new()
 				prop_mat.roughness = 0.55
-				if _use_gesture_kind == &"throw":
+				if _use_gesture_kind in [&"throw", &"throw_molotov", &"throw_firework"]:
+					var is_fw := _use_gesture_kind == &"throw_firework"
 					var pm := CylinderMesh.new()
-					pm.top_radius = 0.022
-					pm.bottom_radius = 0.022
-					pm.height = 0.11
-					prop_mat.albedo_color = Color(0.55, 0.28, 0.14)
+					pm.top_radius = 0.017 if is_fw else 0.022
+					pm.bottom_radius = 0.017 if is_fw else 0.024
+					pm.height = 0.14 if is_fw else 0.12
+					prop_mat.albedo_color = Color(0.66, 0.16, 0.14) if is_fw else Color(0.24, 0.34, 0.18)
+					prop_mat.roughness = 0.45 if is_fw else 0.18
 					pm.material = prop_mat
 					prop_mi.mesh = pm
 					prop_mi.position = Vector3(0.0, 0.04, -0.04)
+					# Clear previous attachment and add distinct rag (Molotov) or brass cap/nosecone (Firework).
+					for ch: Node in prop_mi.get_children():
+						prop_mi.remove_child(ch)
+						ch.queue_free()
+					var cap := MeshInstance3D.new()
+					var cm: PrimitiveMesh = null
+					var cmat := StandardMaterial3D.new()
+					if is_fw:
+						var cone_m := CylinderMesh.new()
+						cone_m.top_radius = 0.002
+						cone_m.bottom_radius = 0.020
+						cone_m.height = 0.045
+						cm = cone_m
+						cmat.albedo_color = Color(0.76, 0.62, 0.24)
+						cmat.metallic = 0.6
+						cap.position = Vector3(0.0, 0.09, 0.0)
+					else:
+						var rag_m := BoxMesh.new()
+						rag_m.size = Vector3(0.022, 0.055, 0.012)
+						cm = rag_m
+						cmat.albedo_color = Color(0.78, 0.72, 0.56)
+						cmat.roughness = 0.92
+						cap.position = Vector3(0.006, 0.075, 0.0)
+						cap.rotation_degrees = Vector3(0.0, 0.0, -24.0)
+					cap.mesh = cm
+					cap.material_override = cmat
+					prop_mi.add_child(cap)
 				elif _use_gesture_kind == &"medkit":
 					var bm := BoxMesh.new()
 					bm.size = Vector3(0.09, 0.07, 0.04)
@@ -666,7 +716,7 @@ func _process(delta: float) -> void:
 					batm.material = prop_mat
 					prop_mi.mesh = batm
 					prop_mi.position = Vector3(0.0, 0.025, -0.02)
-			if _use_gesture_kind == &"throw":
+			if _use_gesture_kind in [&"throw", &"throw_molotov", &"throw_firework"]:
 				act_hand_node.position = Vector3(-0.18 + gp * 0.16, -0.26 + sin(gp * PI) * 0.18, -0.28 - gp * 0.24)
 				act_hand_node.rotation = Vector3(-0.3 - gp * 1.1, 0.2, 0.15)
 				if prop_mi != null:
@@ -740,22 +790,14 @@ func _process(delta: float) -> void:
 		# A room narrows the lens. Stretched along the view by as much, the torch keeps its exact outline in the picture.
 		var depth := tan(deg_to_rad(_HOLD_LENS)) / tan(deg_to_rad(_cam.fov) * 0.5)
 		_torch_node.transform = Transform3D(Basis.from_scale(Vector3(1.0, 1.0, depth))) * Transform3D(Basis.from_euler(turn), at)
-		if _torch_node.visible and _body_mat != null:
-			var lamp := _LAMPS.near_lamp(_cam)
-			if not lamp.is_equal_approx(_rendered_lamp):
-				_rendered_lamp = lamp
-				_body_mat.set_shader_parameter(&"lamp_near", lamp)
-				_glove_mat.set_shader_parameter(&"lamp_near", lamp)
-				for pm: ShaderMaterial in [_pipe_mat, _tape_mat, _sleeve_mat]:
-					if pm != null:
-						pm.set_shader_parameter(&"lamp_near", lamp)
-
 		# Pivot at the moving lens, not the wrist. Converge on the camera ray
 		# even while the housing lags on a swipe or pulls back from a wall.
 		if _cone_mesh != null and _torch_node.visible:
 			var aim := Vector3(0.0, 0.0, -_DUST_LENGTH - 0.34)
 			var local_aim := _torch_node.transform.inverse() * aim
 			_cone_mesh.basis = Basis.looking_at(local_aim - _DUST_ORIGIN)
+	# A01: Recompute/clear lamp_near for ALL held items even when torch is OFF.
+	_sync_near_lamp()
 
 
 	if _wipe_t > 0.0 and _rag_node != null:

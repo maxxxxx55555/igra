@@ -64,11 +64,11 @@ static func build_mesh(kind: Variant = Variant.SEDAN, paint_index: int = 0) -> A
 		body_col = Color(0.27, 0.36, 0.48)
 		accent_col = Color(0.78, 0.62, 0.20)
 	elif kind == Variant.AMBULANCE:
-		body_col = Color(0.76, 0.80, 0.76)
-		accent_col = Color(0.64, 0.18, 0.15)
+		body_col = Color(0.56, 0.60, 0.57)
+		accent_col = Color(0.54, 0.15, 0.13)
 	elif kind == Variant.VAN:
-		body_col = [Color(0.48, 0.51, 0.48), Color(0.52, 0.44, 0.34), Color(0.38, 0.43, 0.48)][paint_index % 3]
-		accent_col = Color(0.28, 0.29, 0.30)
+		body_col = [Color(0.36, 0.39, 0.37), Color(0.42, 0.35, 0.27), Color(0.30, 0.34, 0.39)][paint_index % 3]
+		accent_col = Color(0.22, 0.23, 0.24)
 
 	var mesh := ArrayMesh.new()
 	var buckets := [
@@ -263,6 +263,10 @@ static func _prism_trap(st: SurfaceTool, center: Vector3, bot: Vector3, top: Vec
 		var d := xf * (p[q[3]] as Vector3)
 		var n := (c - a).cross(b - a).normalized()
 		for v: Vector3 in [a, b, c, a, c, d]:
+			# Subtle lower-sill road grime & oxidized roof/panel variation via vertex color.
+			var sill_dirt := clampf((v.y - 0.18) / 0.62, 0.0, 1.0)
+			var grime := lerpf(0.60, 1.0, sill_dirt) * (0.94 + 0.06 * sin(v.x * 2.7 + v.z * 3.1))
+			st.set_color(Color(grime, grime * 0.97, grime * 0.92, 1.0))
 			st.set_normal(n)
 			st.set_uv(Vector2(v.x * 0.5 + 0.5, v.y * 0.5 + v.z * 0.5))
 			st.add_vertex(v)
@@ -271,15 +275,17 @@ static func _body_mat(col: Color) -> StandardMaterial3D:
 	var key := "body_%s" % col.to_html(false)
 	if _mats.has(key):
 		return _mats[key] as StandardMaterial3D
-	# Cycle 53: Clean weathered Soviet automotive enamel (no heavy dark rust-hole blotching).
+	# Cycle 54: Weathered oxidized Soviet automotive enamel with lower-sill dirt & restrained clearcoat
+	# so white vans never blow out into flat toy rectangles.
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = col
-	mat.metallic = 0.32
-	mat.metallic_specular = 0.58
-	mat.roughness = 0.38
+	mat.vertex_color_use_as_albedo = true
+	mat.metallic = 0.24
+	mat.metallic_specular = 0.46
+	mat.roughness = 0.54
 	mat.clearcoat_enabled = true
-	mat.clearcoat = 0.32
-	mat.clearcoat_roughness = 0.36
+	mat.clearcoat = 0.12
+	mat.clearcoat_roughness = 0.52
 	_mats[key] = mat
 	return mat
 

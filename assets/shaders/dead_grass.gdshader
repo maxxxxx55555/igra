@@ -51,13 +51,15 @@ void vertex() {
 	}
 }
 
-// One rank of dry stalks across the quad: thin at the root, thinner at the tip, each bent over its own way.
+// One rank of sparse tapered dark-olive/mud stalks across the quad: thin at root, curving sharply to tip.
 float rank(vec2 at, float up, float seed, float aa, out float stalk) {
 	stalk = floor(at.x) + seed * 17.0 + at.y;
-	float height = 0.34 + 0.62 * hash11(stalk * 3.7);
-	float centre = 0.5 + (hash11(stalk * 5.3) - 0.5) * 0.72 * up * up / height;
-	float half_width = 0.17 * sqrt(max(0.0, 1.0 - up / height)) + 0.30 * aa;
-	return (1.0 - smoothstep(half_width - aa, half_width + aa, abs(fract(at.x) - centre))) * (1.0 - step(height, up));
+	float keep = step(0.28, hash11(stalk * 11.3));
+	float height = 0.28 + 0.58 * hash11(stalk * 3.7);
+	float curve = (hash11(stalk * 5.3) - 0.5) * 1.15;
+	float centre = 0.5 + curve * up * up / max(height, 0.15);
+	float half_width = 0.105 * pow(max(0.0, 1.0 - up / height), 0.72) + 0.22 * aa;
+	return keep * (1.0 - smoothstep(half_width - aa, half_width + aa, abs(fract(at.x) - centre))) * (1.0 - step(height, up));
 }
 
 void fragment() {
@@ -68,13 +70,16 @@ void fragment() {
 	float far_stalk;
 	float front = rank(vec2(x, 0.0), up, v_seed, aa, near_stalk);
 	float back = rank(vec2(x * 1.31 + 0.47, 37.0), up, v_seed, aa, far_stalk);
-	ALPHA = max(front, back) * smoothstep(0.0, 0.06, 1.0 - up * 0.12);
-	ALPHA_SCISSOR_THRESHOLD = 0.62;
+	// Cycle 54: Smooth 0..0.55 m near-camera fade kills glowing X-quads when looking down at -76 deg.
+	float near_fade = smoothstep(0.0, 0.55, -VERTEX.z);
+	ALPHA = max(front, back) * smoothstep(0.0, 0.06, 1.0 - up * 0.12) * near_fade;
+	ALPHA_SCISSOR_THRESHOLD = 0.58;
 	float tone = hash11(mix(far_stalk, near_stalk, step(back, front)) * 7.1);
-	// Cycle 53: Deep wet-earth root-to-tip AO (kills glowing yellow X-quad fringes!).
-	float root_ao = smoothstep(0.0, 0.36, up);
-	ALBEDO = straw * (0.20 + 0.54 * root_ao * (0.55 + 0.45 * up)) * (0.68 + 0.46 * tone);
-	ROUGHNESS = 0.94;
-	SPECULAR = 0.06;
-	IRRADIANCE = vec4(v_lamp * 2.1, 0.04);
+	// Deep wet-mud root-to-tip AO & dark olive-straw tint (0 dark glow, 0 yellow X-stars).
+	float root_ao = smoothstep(0.0, 0.46, up);
+	vec3 olive_mud = straw * vec3(0.56, 0.60, 0.42);
+	ALBEDO = olive_mud * (0.12 + 0.36 * root_ao * (0.45 + 0.55 * up)) * (0.64 + 0.42 * tone);
+	ROUGHNESS = 0.96;
+	SPECULAR = 0.03;
+	IRRADIANCE = vec4(v_lamp * 0.72, 0.02);
 }

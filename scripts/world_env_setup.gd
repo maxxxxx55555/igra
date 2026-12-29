@@ -786,6 +786,16 @@ func _on_district_stage_changed(_id: StringName, stage: int) -> void:
 		ShadowAndRestorationRig.dusk_stage = _lighting_stage
 	_end_wake()
 	apply_for_stage(stage)
+	# A01/A02: Synchronously flush blackout uniforms on every live monster rig and held viewmodel.
+	if stage <= DistrictData.Stage.DARK:
+		for e: Node in get_tree().get_nodes_in_group("enemies"):
+			if is_instance_valid(e) and "_rig" in e:
+				var er: Variant = e.get("_rig")
+				if er != null and er.has_method("sync_blackout_now"):
+					er.call("sync_blackout_now")
+		var hands := get_tree().root.find_child("FirstPersonHandsRig", true, false)
+		if hands != null and hands.has_method("sync_blackout_now"):
+			hands.call("sync_blackout_now")
 	# The curb and asphalt share a single light cue with the restored lamps.
 	for street: Node in get_tree().get_nodes_in_group(&"street_builder"):
 		if not street.is_queued_for_deletion() and street.get("district_id") == _id:

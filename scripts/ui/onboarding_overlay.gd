@@ -54,6 +54,7 @@ var _done := {}  ## what the player has done on the last page
 var _ready_left := -1.0
 var _seat_left := 0.0
 var _pool: Node  ## lets the creatures near the player go four times a second, so it stands still with them
+var _bound_interactor: Node = null
 var _held := {}  ## who stands still during the lesson, and how they ran before
 
 
@@ -93,7 +94,7 @@ func _ready() -> void:
 	EventBus.game_started.connect(_request_intro)
 	EventBus.district_stage_changed.connect(_on_district_stage_changed)
 	EventBus.player_interact_available.connect(_on_reach_changed)
-	InputService.interact_requested.connect(_on_hand)
+	_bind_interactor()
 	# game_started fires before the game scene exists (Routes.start_game), so a new game's first frame is this call.
 	if GameManager.is_playing() or GameManager.is_paused():
 		_request_intro.call_deferred()
@@ -131,8 +132,8 @@ func _trying() -> bool:
 
 func _request_intro() -> void:
 	set_process(false)
-	# A run that was left in the middle of the lesson, before its first relay part, opens with it again.
-	if is_inside_tree() and (not GameManager.restored_run or (Wave2Flow.get_district_index() == 0 and Wave2Flow.parts_collected() == 0)):
+	# UI-03: Resume unfinished mandatory practice on Continue even when parts > 0.
+	if is_inside_tree() and not SaveSystem.is_onboard_done():
 		_on_game_started()
 
 
@@ -469,7 +470,23 @@ func _seat_plate() -> void:
 	var keys: Dictionary = hud.call(&"tour_rects") if hud != null else {}
 	if _touch and not keys.is_empty():
 		keys[&"look"] = _look_area(keys, view)
+	# UI-04/UI-11: Reserve ALL visible HUD rects (including the right-side 72x72 Hand button even while faded during practice!).
 	var taken: Array[Rect2] = []
+	if hud != null:
+		var hand_node := hud.get_node_or_null("BottomRight/BtnInteract") as Control
+		if hand_node != null and hand_node.visible:
+			var hbox := hand_node.get_global_rect()
+			if hbox.has_area():
+				keys[&"hand"] = hbox
+		for widget_path: String in ["TopLeft/Bat", "TopLeft/HP", "BottomCenter", "BtnPause", "LogToggle", "BottomRight/BtnFlash", "BottomRight/BtnAttack", "BottomRight/BtnStealth", "BottomRight/BtnSprint", "BottomRight/BtnInventory", "BottomRight/BtnBag", "BottomRight/BtnUtility", "TopRight"]:
+			var wn := hud.get_node_or_null(widget_path) as Control
+			if wn != null and wn.is_visible_in_tree():
+				var wr := wn.get_global_rect()
+				var wp := wn.get_node_or_null(^"Plate") as Control
+				if wp != null:
+					wr = wp.get_global_transform() * Rect2(Vector2.ZERO, wp.size)
+				if wr.has_area():
+					taken.append(wr.grow(6.0))
 	for id: StringName in keys:
 		if id != &"look":
 			taken.append((keys[id] as Rect2).grow(6.0))
@@ -511,9 +528,9 @@ func _seat_plate() -> void:
 	_marks.queue_redraw()
 	if keys.has(&"prompt"):
 		own.append((keys[&"prompt"] as Rect2).grow(6.0))
-	# C50-UI-23: Strictly avoid ALL visible HUD rects (zero overlap fallback, shrink width if tight).
-	var want := safe.get_center() if not _trying() else Vector2(safe.get_center().x, safe.position.y)
-	for width: float in [430.0, 380.0, 330.0, 290.0, 250.0, 220.0, 190.0]:
+	# UI-04/UI-11: Strictly avoid ALL visible HUD rects and the right-side 72x72 Hand button.
+	var want := safe.get_center() if not _trying() else Vector2(safe.get_center().x, safe.position.y + 8.0)
+	for width: float in [430.0, 380.0, 330.0, 290.0, 250.0, 220.0, 190.0, 168.0]:
 		var size_ := Vector2(minf(width * unit, safe.size.x), 0.0)
 		size_.y = _tall(size_.x, unit)
 		var at := free_place(size_, safe, taken, want)
@@ -521,16 +538,24 @@ func _seat_plate() -> void:
 			_card.size = Vector2(size_.x, 0.0)
 			_card.position = at
 			return
-	for width: float in [330.0, 270.0, 220.0, 180.0]:
+	var guard_rects: Array[Rect2] = own.duplicate()
+	if keys.has(&"hand"):
+		guard_rects.append((keys[&"hand"] as Rect2).grow(8.0))
+	for width: float in [330.0, 270.0, 220.0, 180.0, 156.0]:
 		var size_ := Vector2(minf(width * unit, safe.size.x), 0.0)
 		size_.y = _tall(size_.x, unit)
-		var at := free_place(size_, safe, own, want)
+		var at := free_place(size_, safe, guard_rects, want)
 		if at.is_finite():
 			_card.size = Vector2(size_.x, 0.0)
 			_card.position = at
 			return
-	_card.size = Vector2(minf(280.0 * unit, safe.size.x), 0.0)
-	_card.position = Vector2(safe.position.x + (safe.size.x - _card.size.x) * 0.5, safe.position.y + 8.0)
+	_card.size = Vector2(minf(240.0 * unit, safe.size.x), 0.0)
+	var cx := safe.position.x + 8.0
+	if keys.has(&"hand"):
+		var hr := keys[&"hand"] as Rect2
+		if cx + _card.size.x > hr.position.x - 8.0:
+			_card.size.x = maxf(140.0, hr.position.x - 8.0 - cx)
+	_card.position = Vector2(cx, safe.position.y + 8.0)
 
 
 ## The height of the card at a width, before the container has laid its words out.
@@ -602,8 +627,8 @@ static func free_place(size_: Vector2, safe: Rect2, taken: Array[Rect2], want: V
 	var room := safe.size - size_
 	if room.x < 0.0 or room.y < 0.0:
 		return best
-	for ix in range(0, int(room.x) + 1, 12):
-		for iy in range(0, int(room.y) + 1, 12):
+	for ix in range(0, int(room.x) + 1, 6):
+		for iy in range(0, int(room.y) + 1, 6):
 			var box := Rect2(safe.position + Vector2(ix, iy), size_)
 			var far := box.get_center().distance_squared_to(want)
 			if far >= near:
@@ -632,9 +657,21 @@ func _start_trying() -> void:
 	_give_hand_back()
 
 
+func _bind_interactor() -> void:
+	var player := GameManager.player
+	var scanner := player.get_node_or_null(^"Interactor") if is_instance_valid(player) else null
+	if scanner == _bound_interactor:
+		return
+	if is_instance_valid(_bound_interactor) and _bound_interactor.has_signal(&"interaction_succeeded") and _bound_interactor.is_connected(&"interaction_succeeded", _on_interaction_succeeded):
+		_bound_interactor.disconnect(&"interaction_succeeded", _on_interaction_succeeded)
+	_bound_interactor = scanner
+	if is_instance_valid(_bound_interactor) and _bound_interactor.has_signal(&"interaction_succeeded") and not _bound_interactor.is_connected(&"interaction_succeeded", _on_interaction_succeeded):
+		_bound_interactor.connect(&"interaction_succeeded", _on_interaction_succeeded)
+
 func _run_page(delta: float) -> void:
 	if _index == 0:
 		return
+	_bind_interactor()
 	_root.visible = not UIManager.is_hud_blocked()
 	if not _root.visible:
 		return
@@ -660,15 +697,13 @@ func _run_page(delta: float) -> void:
 
 
 func _on_hand() -> void:
-	# C50-UI-05: Pressing Interact with empty target MUST NOT complete hand practice!
-	# Credit ONLY when a real world interactable is actively targeted by Interactor.
+	# UI-02: Raw interact tap never credits Hand practice; only Interactor.interaction_succeeded does.
+	pass
+
+func _on_interaction_succeeded(target: Node, _action: StringName) -> void:
+	# UI-02: Credit Hand practice ONLY after a committed interaction effect succeeds.
 	if not (_showing and _trying() and _root.visible):
 		return
-	var player := GameManager.player
-	var scanner := player.get_node_or_null(^"Interactor") if is_instance_valid(player) else null
-	if scanner == null or not scanner.has_method(&"current_target"):
-		return
-	var target: Variant = scanner.call(&"current_target")
 	if target == null or not is_instance_valid(target):
 		return
 	_mark_done(&"hand")

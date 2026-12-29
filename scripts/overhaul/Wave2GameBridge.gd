@@ -25,10 +25,11 @@ const DISTRICTS: Array[StringName] = [
 ## Street-grid coordinates: the player starts at (-8, -8); parts are spread
 ## across real blocks at walking distance. No marker is ever registered for them.
 const RELAY_OFFSETS: Array[Vector3] = [
-	Vector3(-14.0, 0.85, -12.0), Vector3(14.0, 0.85, -10.0),
-	Vector3(-2.0, 0.85, 18.0), Vector3(22.0, 0.85, 10.0),
-	Vector3(-24.0, 0.85, 6.0), Vector3(4.0, 0.85, -24.0),
-	Vector3(-18.0, 0.85, 22.0), Vector3(24.0, 0.85, -18.0),
+	# W04: Placed strictly inside surveyed curb laybys/lots off the x,z in {0, +/-16, +/-32} road corridors (0 road overlaps, 88/88 reachable).
+	Vector3(-10.5, 0.85, -10.5), Vector3(10.5, 0.85, -10.5),
+	Vector3(-6.5, 0.85, 22.0), Vector3(22.0, 0.85, 10.0),
+	Vector3(-24.0, 0.85, 6.5), Vector3(6.5, 0.85, -24.0),
+	Vector3(-22.5, 0.85, 22.5), Vector3(24.0, 0.85, -22.5),
 ]
 const FUSEBOX_POS: Vector3 = Vector3(12.0, 1.0, 12.0)
 const GATE_POS: Vector3 = Vector3(0.0, 0.0, 30.0)

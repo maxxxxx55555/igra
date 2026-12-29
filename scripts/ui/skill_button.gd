@@ -180,9 +180,9 @@ func _preview(level: int) -> String:
 			before = stats.walk_speed
 			step *= before
 		&"health_regen":
-			# P1-04.04: Truthful emergency cap preview (+2.5% per rank, 0.45 HP/s after 20s).
-			before = 25.0 + 2.5 * float(level)
-			step = 2.5
+			# Cycle 53 balance: 0.18 HP/s after 25 s out of combat, 22% base cap, +1.5% per rank, max 25%.
+			before = minf(25.0, 22.0 + 1.5 * float(level))
+			step = minf(1.5, maxf(0.0, 25.0 - before))
 		&"loot_luck":
 			# DistrictLoot adds one common roll per level.
 			before = level

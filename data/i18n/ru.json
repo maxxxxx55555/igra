@@ -1843,5 +1843,6 @@
   "ONBOARD_TRY_HAND": "Подойди к предмету и нажми кнопку взаимодействия.",
   "ONBOARD_TRY_HAND_KEYS": "Подойди к предмету и нажми {hand}.",
   "SWITCH_SURGE_TOAST": "Скачок сети! Твари услышали щиток — держись!",
-  "ONBOARD_TRY_PROMPT": "Взять предмет"
+  "ONBOARD_TRY_PROMPT": "Взять предмет",
+  "HUD_UTILITY_TRAY": "Снаряжение"
 }

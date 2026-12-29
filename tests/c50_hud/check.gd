@@ -1,5 +1,7 @@
 extends Node
 
+const _HUD_SCN := preload("res://scenes/ui/hud_3d.tscn")
+
 var passed := 0
 var failed := 0
 
@@ -26,7 +28,7 @@ func _run() -> void:
 	SettingsManager.set_setting("auto_sprint", true)
 	OS.set_environment("TLS_FORCE_MOBILE_TOUCH", "1")
 	get_window().size = Vector2i(800, 360)
-	var hud: CanvasLayer = load("res://scenes/ui/hud_3d.tscn").instantiate()
+	var hud: CanvasLayer = _HUD_SCN.instantiate() as CanvasLayer
 	add_child(hud)
 	await get_tree().process_frame
 	if not is_inside_tree():
@@ -151,13 +153,13 @@ func _run() -> void:
 	var s_txt := FileAccess.get_file_as_string("res://scripts/ui/settings_screen.gd")
 	expect("0.68 if OS.has_feature(\"android\")" in s_txt and "_sync_render_scale_slider" in s_txt, "C50-UI-04 settings slider 0.68 + live sync")
 
-	# 5. P1-04.04 & P1-04.05: Truthful Skill Tree descriptions EN & RU
+	# 5. P1-04.04 & P1-04.05: Truthful Skill Tree descriptions EN & RU (Cycle 53 regen: 0.18 HP/s, 25 s, 22%..25%)
 	for lang in ["en", "ru"]:
 		LocalizationManager.set_language(lang)
 		var regen_d := LocalizationManager.t("SKILL_HEALTH_REGEN_DESC")
 		var luck_d := LocalizationManager.t("SKILL_LOOT_LUCK_DESC")
-		expect("0.45" in regen_d or "0,45" in regen_d, "P1-04.04 truthful regen desc (%s) got=%s" % [lang, regen_d])
-		expect("2.5%" in regen_d or "2,5%" in regen_d, "P1-04.04 emergency cap %% in desc (%s) got=%s" % [lang, regen_d])
+		expect(("0.18" in regen_d or "0,18" in regen_d) and "25" in regen_d, "P1-04.04 truthful C53 regen desc (%s) got=%s" % [lang, regen_d])
+		expect(("22%" in regen_d) and ("1.5%" in regen_d or "1,5%" in regen_d), "P1-04.04 emergency cap %% in desc (%s) got=%s" % [lang, regen_d])
 		expect("+1" in luck_d, "P1-04.05 truthful loot luck desc (%s) got=%s" % [lang, luck_d])
 
 	# 6. C50-UI-13, C50-UI-21, C50-UI-22, NEW-P1-I18N-NGPLUS: Copy truth checks
@@ -176,5 +178,33 @@ func _run() -> void:
 	var trailer_text := FileAccess.get_file_as_string("res://store/TRAILER_SCRIPT.md")
 	expect("Lyria" not in trailer_text and "LICENSES_REAL_AUDIO.md" in trailer_text, "G8-P2-02 trailer script credits accurate")
 
+	# 8. Cycle 54 UI-01: UtilityTray repeated reopen bounds invariant + TrayClose >= 48 px + item icons
+	get_window().size = Vector2i(800, 360)
+	var hud2: CanvasLayer = _HUD_SCN.instantiate() as CanvasLayer
+	add_child(hud2)
+	await get_tree().process_frame
+	if is_inside_tree() and is_instance_valid(hud2):
+		hud2.call("_build_utility_tray")
+		hud2.call("_refresh_utility_tray")
+		var tray := hud2.get("_utility_tray") as PanelContainer
+		var first_h := tray.size.y if tray != null else 0.0
+		for _op in 19:
+			hud2.call("_refresh_utility_tray")
+		var after_h := tray.size.y if tray != null else 9999.0
+		var tclose := tray.find_child("TrayClose", true, false) as Button if tray != null else null
+		expect(tray != null and is_equal_approx(first_h, after_h) and after_h <= 336.0, "C54 UI-01 UtilityTray stable height on 20 reopens (%.1f vs %.1f)" % [first_h, after_h])
+		expect(tclose != null and tclose.custom_minimum_size.y >= 48.0, "C54 UI-01 UtilityTray Close >= 48 px")
+		hud2.free()
+
+	# 9. Cycle 54 UI-10: skill_button Regen preview derived from Cycle 53 balance (22%, +1.5%)
+	var sb_txt := FileAccess.get_file_as_string("res://scripts/ui/skill_button.gd")
+	expect("22.0 + 1.5" in sb_txt, "C54 UI-10 skill_button regen preview uses C53 balance 22% + 1.5%")
+
+	# 10. Cycle 54 UI-02: Interactor exposes interaction_succeeded signal
+	var ir_txt := FileAccess.get_file_as_string("res://scripts/player/interactor.gd")
+	expect("signal interaction_succeeded" in ir_txt, "C54 UI-02 Interactor emits interaction_succeeded")
+
 	print("C50_HUD_CHECKS pass=%d fail=%d" % [passed, failed])
+	if not is_inside_tree():
+		return
 	get_tree().quit(1 if failed > 0 else 0)

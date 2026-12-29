@@ -1881,3 +1881,4 @@ ONBOARD_TRY_STRIKE,Strike,Ударь
 ONBOARD_TRY_HAND,Approach an item and tap the Hand button.,Подойдите к предмету и нажмите кнопку «Рука».
 ONBOARD_TRY_HAND_KEYS,Approach an item and press {hand}.,Подойди к предмету и нажми {hand}.
 ONBOARD_TRY_PROMPT,Pick up item,Взять предмет
+HUD_UTILITY_TRAY,Utility,Снаряжение

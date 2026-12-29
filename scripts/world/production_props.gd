@@ -80,9 +80,9 @@ func build(district_id: StringName, sb: Node, clear: Array[Vector2], grid: float
 			var fext := Vector2(1.8, 0.5) if h else Vector2(0.5, 1.8)
 			if _free_zone(fat, fext, PROP_CLEAR_M, road_rects, float(sb.sidewalk_width) + 0.25):
 				fences.append(Transform3D(Basis(Vector3.UP, 0.0 if h else PI * 0.5), Vector3(fat.x, GROUND_Y, fat.z)))
-				# Pair adjacent bay cleanly so fence segments join continuously along the lot edge.
+				# Pair adjacent bay cleanly at fitted length 2.45 m so fence segments join continuously (0 gaps).
 				var along_dir := Vector3.RIGHT if h else Vector3.BACK
-				var fat2 := fat + along_dir * 3.55
+				var fat2 := fat + along_dir * 2.45
 				if fences.size() < 4 and _free_zone(fat2, fext, PROP_CLEAR_M, road_rects, float(sb.sidewalk_width) + 0.25):
 					fences.append(Transform3D(Basis(Vector3.UP, 0.0 if h else PI * 0.5), Vector3(fat2.x, GROUND_Y, fat2.z)))
 		if allow_carts and carts.size() < 2 and _rng.randf() < 0.5:

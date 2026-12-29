@@ -235,7 +235,7 @@ func _add_batch(node_name: String, kind: String, xforms: Array) -> void:
 	mmi.name = node_name
 	mmi.set_meta(&"spots", xforms)
 	mmi.multimesh = mm
-	mmi.material_override = _material(kind)
+	mmi.material_override = null if kind == "wreck" else _material(kind)
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind == "wreck" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if kind in ["sacks", "tyres"]:
 		mmi.visibility_range_end = 38.0 + mm.get_aabb().size.length() * 0.5
@@ -406,19 +406,11 @@ func _mesh(kind: String) -> ArrayMesh:
 	var p: Array = []
 	match kind:
 		"wreck":
-			p = [
-				_Parts.part(&"box", Vector3(4.2, 0.55, 1.9), Vector3(0, 0.62, 0)),
-				_Parts.part(&"box", Vector3(2.3, 0.5, 1.7), Vector3(-0.2, 1.10, 0)),
-				_Parts.part(&"box", Vector3(2.0, 0.26, 1.72), Vector3(-0.2, 1.16, 0)),
-			]
-			for x in [-1.35, 1.35]:
-				for z in [-0.88, 0.88]:
-					p.append(_Parts.part(&"cyl", Vector3(0.34, 0.24, 0.34), Vector3(x, 0.34, z), Vector3(90, 0, 0), 1))
-			p.append(_Parts.part(&"box", Vector3(0.1, 0.22, 1.9), Vector3(-2.02, 0.43, 0)))
-			p.append(_Parts.part(&"box", Vector3(0.14, 0.22, 1.94), Vector3(2.04, 0.42, 0)))
-			p.append(_Parts.part(&"box", Vector3(1.25, 0.10, 1.72), Vector3(1.22, 0.92, 0), Vector3(0, 0, -6)))
-			p.append(_Parts.part(&"box", Vector3(0.08, 0.48, 1.66), Vector3(0.76, 1.12, 0), Vector3(0, 0, 28)))
-			p.append(_Parts.part(&"box", Vector3(0.08, 0.44, 1.66), Vector3(-1.26, 1.10, 0), Vector3(0, 0, -24)))
+			# W08: Replace legacy uniform-rust box-cylinder wreck with stripped weathered SovietVehicles sedan.
+			var vlib := preload("res://scripts/art/soviet_vehicles.gd")
+			var wmesh: ArrayMesh = vlib.build_mesh(vlib.Variant.SEDAN, absi(hash(String(name))) % vlib.PAINT_PALETTE.size())
+			_mesh_cache[kind] = wmesh
+			return wmesh
 		"pallets":
 			for i in 3:
 				for slat in 4:

@@ -33,11 +33,11 @@ const ROSTER_BY_DISTRICT: Dictionary = {
 	&"school":        [SHADOW, CRAWLER, WATCHER, SHARPSHOOTER],
 	&"hospital":      [WATCHER, SHADOW, CRAWLER, ROTTER, ROTTER],
 	&"gas_station":   [HUNTER, SHADOW, HOUND, HOUND, CRAWLER, BURNER],
-	&"police":        [WATCHER, HUNTER, SHARPSHOOTER, DESTROYER, CRAWLER],
-	&"warehouses":    [CRAWLER, HOUND, DESTROYER, HOUND, HUNTER, BRUTE],
+	&"police":        [WATCHER, HUNTER, SHARPSHOOTER, ROTTER, CRAWLER],
+	&"warehouses":    [CRAWLER, HOUND, DESTROYER, HOUND, HUNTER, ROTTER],
 	&"industrial":    [HOUND, DESTROYER, HUNTER, HOUND, WATCHER, BRUTE, BURNER],
 	&"substation":    [DESTROYER, WATCHER, HUNTER, SHARPSHOOTER, BURNER],
-	&"power_station": [DESTROYER, DESTROYER, WATCHER, BRUTE, SHARPSHOOTER, BURNER],
+	&"power_station": [WATCHER, DESTROYER, BRUTE, SHARPSHOOTER, BURNER],
 }
 
 # One authored Tvar patrol replaces one Destroyer in each late district.

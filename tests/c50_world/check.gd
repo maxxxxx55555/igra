@@ -271,6 +271,73 @@ func _run() -> void:
 			sha_bad += 1
 	expect(sha_bad == 0, "G8-P1-01 real_asset_credits SHA-256 mismatches=%d/%d" % [sha_bad, credits.size()])
 
+	# 11. Cycle 54 Adversarial Invariants:
+	# (a) Stock destructibles spawned across districts + hard <= 24 instantaneous shard cap under 20 simultaneous breaks.
+	var dp_script := load("res://scripts/world/destructible_prop.gd") as Script
+	dp_script.call("clear_shared_cache")
+	var shard_host := Node3D.new()
+	add_child(shard_host)
+	var max_seen_shards := 0
+	for k in 20:
+		var pr: StaticBody3D = dp_script.call("spawn", shard_host, k % 4, Vector3(float(k) * 0.5, 0.0, 0.0))
+		pr.call("shatter", Vector3.UP)
+		max_seen_shards = maxi(max_seen_shards, int(dp_script.call("active_shard_count")))
+	expect(max_seen_shards <= 24, "C54 A05 instantaneous shards <= 24 under 20 same-tick breaks (max=%d)" % max_seen_shards)
+	shard_host.free()
+	dp_script.call("clear_shared_cache")
+
+	# (b) Locked dodge rejected (0 stamina lost, 0 phantom dash timer)
+	player.can_move = false
+	player.stamina = player.stats.stamina_max
+	player._dodge_cooldown = 0.0
+	player._dash_timer = 0.0
+	player._handle_dodge(Vector2.UP)
+	expect(is_equal_approx(player.stamina, player.stats.stamina_max) and is_equal_approx(player._dash_timer, 0.0), "C54 PHYS-P1-03 locked dodge rejected")
+	player.can_move = true
+
+	# (c) Atomic NearFootSpill OFF & pipe lamp_near cleared on blackout
+	player.battery = 0.0
+	player._sync_battery_power(0.0)
+	var nsp := player.get("_near_spill") as SpotLight3D
+	expect(nsp == null or (not nsp.visible and is_equal_approx(nsp.light_energy, 0.0)), "C54 A01 NearFootSpill OFF on empty battery")
+	rig.call("sync_blackout_now")
+	expect((rig.get("_rendered_lamp") as Vector4).w <= 0.001, "C54 A01 pipe/torch lamp_near cleared in dark OFF")
+
+	# (d) Idempotent set_uv_mode API toggles cleanly
+	ProgressTracker.mark_crafted("uv_flashlight")
+	player.battery = player.battery_max
+	player.flashlight_enabled = true
+	var uv_ok := true
+	for _t in 10:
+		if not player.set_uv_mode(true) or not player.is_uv_on():
+			uv_ok = false
+		if not player.set_uv_mode(false) or player.is_uv_on():
+			uv_ok = false
+	expect(uv_ok, "C54 UI-12 10x idempotent UV->Beam toggles")
+
+	# (e) is_perceptible invalidates on 180 deg same-tick camera turn
+	cam.global_position = Vector3.ZERO
+	cam.look_at(Vector3(0.0, 1.0, -5.0), Vector3.UP)
+	front.global_position = Vector3(0.0, 0.0, -3.0)
+	front.set("_seen_in_beam", true)
+	var _p_fwd := front.is_perceptible()
+	cam.look_at(Vector3(0.0, 1.0, 5.0), Vector3.UP)
+	expect(not front.is_perceptible(), "C54 C-PERF-01 is_perceptible updates on 180 deg same-tick turn")
+
+	# (f) RainLensWipeDirector creates 0 orphan AudioStreamPlayer children under 100 wipes
+	var rlw: Node = (load("res://scripts/overhaul/RainLensWipeDirector.gd") as Script).new()
+	add_child(rlw)
+	for _w in 100:
+		rlw.set("_wiping", false)
+		rlw.set("wetness", 0.5)
+		rlw.call("start_wipe")
+	var rlw_audio := 0
+	for ch in rlw.get_children():
+		if ch is AudioStreamPlayer or ch is AudioStreamPlayer3D:
+			rlw_audio += 1
+	expect(rlw_audio == 0, "C54 A03 RainLensWipeDirector 0 orphan AudioStreamPlayers after 100 wipes (got=%d)" % rlw_audio)
+	rlw.free()
+
 	front.free()
 	rear.free()
 	player.free()

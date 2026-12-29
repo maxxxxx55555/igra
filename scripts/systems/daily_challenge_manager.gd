@@ -252,6 +252,13 @@ func _run_stages() -> Dictionary:
 	return PowerGrid.to_dict().stages
 
 
+# CMB-09: Expose a <5-10 min single-district/discovery starter daily alongside the 2-district stretch goal.
+func starter_quick_goal() -> Dictionary:
+	for challenge: Dictionary in _templates:
+		if challenge.id in ["restore_01", "streets_01", "photo_01"]:
+			return challenge
+	return {}
+
 func _starter_template() -> Dictionary:
 	for challenge: Dictionary in _templates:
 		if challenge.id == "restore_02":

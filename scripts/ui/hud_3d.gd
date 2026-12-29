@@ -3431,17 +3431,45 @@ func _refresh_utility_tray() -> void:
 	var col := _utility_tray.get_node_or_null("Col") as VBoxContainer
 	if col == null:
 		return
+	# UI-01: Synchronously remove_child BEFORE queue_free so repeated opens never stack heights!
 	for c in col.get_children():
+		col.remove_child(c)
 		c.queue_free()
 	var is_ru := LocalizationManager.current_lang == "ru"
 	var u_sc := _TERMINAL_LAYOUT.sheet_scale(get_viewport())
-	var btn_h := maxf(52.0, ceilf(51.0 * u_sc))
+	var vp := get_viewport().get_visible_rect().size
+	var inset := UiScale.insets(vp)
+	var safe_w := maxf(240.0, vp.x - inset.x - inset.z - 24.0)
+	var safe_h := maxf(180.0, vp.y - inset.y - inset.w - 24.0)
+	var btn_h := maxf(48.0, minf(ceilf(51.0 * u_sc), 64.0))
 	var gap := maxf(8.0, ceilf(8.0 * u_sc))
 	var font_px := maxi(16, ceili(16.0 * u_sc))
 	col.add_theme_constant_override("separation", roundi(gap))
+	# Explicit header row with title + Close >= 48 px button.
+	var hdr := HBoxContainer.new()
+	hdr.name = "TrayHeader"
+	hdr.add_theme_constant_override("separation", roundi(gap))
+	var htitle := Label.new()
+	htitle.text = LocalizationManager.t("HUD_UTILITY_TRAY")
+	htitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	htitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	htitle.add_theme_font_size_override("font_size", font_px)
+	htitle.add_theme_color_override("font_color", ThemeProvider.COLOR_SODIUM)
+	hdr.add_child(htitle)
+	var close_btn := Button.new()
+	close_btn.name = "TrayClose"
+	close_btn.text = "X"
+	close_btn.custom_minimum_size = Vector2(btn_h, btn_h)
+	close_btn.add_theme_font_size_override("font_size", font_px)
+	close_btn.pressed.connect(func() -> void: _utility_tray.hide())
+	hdr.add_child(close_btn)
+	col.add_child(hdr)
 	var row_slots := HBoxContainer.new()
+	row_slots.name = "TraySlots"
 	row_slots.add_theme_constant_override("separation", roundi(gap))
 	col.add_child(row_slots)
+	var pl_cur := get_tree().get_first_node_in_group("player")
+	var held_item: StringName = _QUICK_SLOTS.held_item(pl_cur)
 	for i in _slot_items.size():
 		var item_id: StringName = _slot_items[i]
 		var b := Button.new()
@@ -3449,9 +3477,69 @@ func _refresh_utility_tray() -> void:
 		b.custom_minimum_size = Vector2(btn_h, btn_h)
 		b.add_theme_font_size_override("font_size", font_px)
 		var owned := _QUICK_SLOTS.owns(item_id)
+		var count := InventoryManager.count_of(item_id)
+		var is_sel := item_id == held_item and held_item != &""
 		b.disabled = not owned
-		b.text = str(i + 1)
+		b.text = ""
 		b.tooltip_text = LocalizationManager.t(String(item_id))
+		var sb_slot := StyleBoxFlat.new()
+		sb_slot.bg_color = Color(ThemeProvider.COLOR_SODIUM, 0.24) if is_sel else Color(0.10, 0.12, 0.15, 0.92)
+		sb_slot.border_color = ThemeProvider.COLOR_SODIUM if is_sel else Color(0.45, 0.50, 0.58, 0.65 if owned else 0.28)
+		sb_slot.set_border_width_all(2 if is_sel else 1)
+		sb_slot.set_corner_radius_all(4)
+		b.add_theme_stylebox_override("normal", sb_slot)
+		b.add_theme_stylebox_override("disabled", sb_slot)
+		var icon_data := ItemDatabase.get_item(item_id)
+		if icon_data != null and icon_data.icon != null:
+			var ic := TextureRect.new()
+			ic.name = "Icon"
+			ic.texture = icon_data.icon
+			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			ic.offset_left = 4.0
+			ic.offset_top = 4.0
+			ic.offset_right = -4.0
+			ic.offset_bottom = -4.0
+			ic.modulate = Color.WHITE if owned else Color(0.65, 0.65, 0.65, 0.45)
+			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(ic)
+		else:
+			var drawn := ITEM_ICONS.lit(item_id, maxf(24.0, btn_h - 14.0))
+			if drawn != null:
+				drawn.name = "Icon"
+				drawn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				drawn.modulate = Color.WHITE if owned else Color(0.65, 0.65, 0.65, 0.45)
+				drawn.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+				b.add_child(drawn)
+		if count > 0:
+			var cnt := Label.new()
+			cnt.name = "Count"
+			cnt.text = str(count)
+			cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			cnt.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+			cnt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			cnt.offset_right = -3.0
+			cnt.offset_bottom = -1.0
+			cnt.add_theme_font_size_override("font_size", maxi(12, roundi(font_px * 0.78)))
+			cnt.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT)
+			cnt.add_theme_color_override("font_outline_color", Color.BLACK)
+			cnt.add_theme_constant_override("outline_size", 3)
+			cnt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(cnt)
+		else:
+			var idx_lbl := Label.new()
+			idx_lbl.name = "Idx"
+			idx_lbl.text = str(i + 1)
+			idx_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			idx_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+			idx_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			idx_lbl.offset_left = 3.0
+			idx_lbl.offset_top = 1.0
+			idx_lbl.add_theme_font_size_override("font_size", maxi(11, roundi(font_px * 0.68)))
+			idx_lbl.add_theme_color_override("font_color", Color(0.85, 0.85, 0.85, 0.55))
+			idx_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(idx_lbl)
 		b.pressed.connect(func() -> void:
 			_use_quick_slot(i)
 			_utility_tray.hide())
@@ -3482,20 +3570,16 @@ func _refresh_utility_tray() -> void:
 	if has_uv or has_strobe:
 		tools_b.append(["Обычный" if is_ru else "Beam", func() -> void:
 			var pl := get_tree().get_first_node_in_group("player")
-			if is_instance_valid(pl) and pl.get("uv_mode") == true:
-				var ev := InputEventAction.new()
-				ev.action = &"uv_toggle"
-				ev.pressed = true
-				Input.parse_input_event(ev)])
+			if is_instance_valid(pl) and pl.has_method("set_uv_mode"):
+				pl.call("set_uv_mode", false)])
 	if has_uv:
 		tools_b.append(["УФ" if is_ru else "UV", func() -> void:
-			var ev := InputEventAction.new()
-			ev.action = &"uv_toggle"
-			ev.pressed = true
-			Input.parse_input_event(ev)])
+			var pl := get_tree().get_first_node_in_group("player")
+			if is_instance_valid(pl) and pl.has_method("set_uv_mode"):
+				pl.call("set_uv_mode", true)])
 	if has_strobe:
 		tools_b.append(["Строб" if is_ru else "Strobe", _request_strobe])
-	var tool_w := maxf(btn_h * 1.45, ceilf(84.0 * u_sc))
+	var tool_w := maxf(btn_h * 1.35, minf(ceilf(84.0 * u_sc), floorf((safe_w - gap * 3.0 - 20.0) / 4.0)))
 	for pair: Array in [[row_tools_a, tools_a], [row_tools_b, tools_b]]:
 		var row_node := pair[0] as HBoxContainer
 		for spec: Array in pair[1]:
@@ -3508,13 +3592,14 @@ func _refresh_utility_tray() -> void:
 				_utility_tray.hide()
 				cb.call())
 			row_node.add_child(tb)
-	var vp := get_viewport().get_visible_rect().size
 	_utility_tray.reset_size()
-	var tw := _utility_tray.get_combined_minimum_size().x
-	var th := _utility_tray.get_combined_minimum_size().y
+	var min_sz := _utility_tray.get_combined_minimum_size()
+	var tw := minf(min_sz.x, safe_w)
+	var th := minf(min_sz.y, safe_h)
+	_utility_tray.size = Vector2(tw, th)
 	_utility_tray.position = Vector2(
-		clampf((vp.x - tw) * 0.5, 16.0, maxf(16.0, vp.x - tw - 16.0)),
-		clampf(vp.y * 0.14, 16.0, maxf(16.0, vp.y - th - 16.0))
+		clampf((vp.x - tw) * 0.5, inset.x + 12.0, maxf(inset.x + 12.0, vp.x - inset.z - tw - 12.0)),
+		clampf(vp.y * 0.12, inset.y + 12.0, maxf(inset.y + 12.0, vp.y - inset.w - th - 12.0))
 	)
 
 func _show_slots() -> void:

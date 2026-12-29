@@ -233,13 +233,22 @@ static func _stamp_set() -> Array[Image]:
 	return _stamps
 
 
+var _last_map_sig: int = -1
+
 func _draw_map() -> void:
 	_dirty = false
+	var flush_key := _flush()
+	var sig := flush_key
+	for lv in _levels:
+		sig = sig * 31 + lv
+	if sig == _last_map_sig:
+		return
+	_last_map_sig = sig
 	_image.fill(Color(1.0, 1.0, 1.0, 0.0))
 	var stamps := _stamp_set()
 	var whole := Rect2i(Vector2i.ZERO, stamps[0].get_size())
 	var half := whole.size / 2
-	var first := _flush() * STEPS - 1
+	var first := flush_key * STEPS - 1
 	for lamp in _levels.size():
 		if _levels[lamp] > 0:
 			var at := Vector2i(((_feet[lamp] + _leans[lamp] - _corner) / TEXEL_M).floor())

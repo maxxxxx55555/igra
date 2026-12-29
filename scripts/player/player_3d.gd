@@ -248,6 +248,13 @@ var _remote_rot: float = 0.0
 @onready var backpack_node := $ModelPivot.get_node_or_null("Backpack") as Node3D
 @onready var flashlight_pivot: Node3D = $ModelPivot/FlashlightPivot
 @onready var flashlight: SpotLight3D = $ModelPivot/FlashlightPivot/Flashlight
+var _actual_planar_speed: float = 0.0
+var _last_set_vel: Vector3 = Vector3.ZERO
+var _travel_hold: float = 0.0
+var _headroom_query: PhysicsShapeQueryParameters3D = null
+var _actual_moved: bool = false
+var _last_travel: float = 0.0
+var _headroom_shape: CapsuleShape3D = null
 var _near_spill: SpotLight3D = null
 @onready var cone: MeshInstance3D = $ModelPivot/FlashlightPivot/ConeMesh
 @onready var dust: GPUParticles3D = $ModelPivot/FlashlightPivot/Dust
@@ -340,7 +347,8 @@ func _ready() -> void:
 	# The scene's capsule is a shared sub-resource: crouching edits this player's own copy.
 	var body_shape := $CollisionShape3D as CollisionShape3D
 	body_shape.shape = body_shape.shape.duplicate()
-	_headroom_ray.exclude = [get_rid()]
+	_headroom_query = null
+	_headroom_shape = null
 	status_fx = load("res://scripts/enemies/status_effects.gd").new()
 	status_fx.mob = self
 	add_child(status_fx)
@@ -583,8 +591,7 @@ func restore_checkpoint_pose(pose: Dictionary) -> void:
 	flashlight_enabled = requested and battery > 0.0
 	_light_died = battery <= 0.0 and (requested or bool(pose.get("depleted", false)))
 	_beam_ramp = 1.0 if flashlight_enabled else 0.0
-	flashlight.visible = flashlight_enabled
-	dust.emitting = flashlight_enabled
+	_apply_flashlight_visuals(flashlight_enabled)
 	_publish_flashlight_state()
 	reset_physics_interpolation()
 
@@ -927,6 +934,10 @@ func _physics_process(delta: float) -> void:
 	if not can_move or _stun_timer > 0.0:
 		noise_level = 0.0
 		_last_motion_radius = 0.0
+		_actual_planar_speed = 0.0
+		_travel_hold = 0.0
+		_actual_moved = false
+		_dash_timer = 0.0
 		velocity = Vector3.ZERO
 		_safe_move(delta)
 		return
@@ -991,7 +1002,6 @@ func _physics_process(delta: float) -> void:
 	# (an overloaded backpack still jingles regardless of footwork).
 	var stealth_lvl: int = SkillTreeManager.get_skill_level(&"silent_steps") if SkillTreeManager else 0
 	speed_noise *= 1.0 - 0.15 * stealth_lvl
-	noise_level = speed_noise + overload_noise_penalty
 	var noise_radius: float = 0.0
 	match current_state:
 		State.STEALTH: noise_radius = 1.0
@@ -999,13 +1009,6 @@ func _physics_process(delta: float) -> void:
 		State.RUN: noise_radius = 8.0
 		State.CROUCH: noise_radius = 0.5
 		_: noise_radius = 0.0
-	# Hearing still samples noise_level continuously. Broadcast motion only
-	# on onset, louder transitions and at most every 100 ms during a stride.
-	_motion_noise_left -= delta
-	if moving and noise_radius > 0.0 and (_motion_noise_left <= 0.0 or noise_radius > _last_motion_radius):
-		_motion_noise_left = 0.1
-		EventBus.noise_emitted.emit(Vector2(global_position.x, global_position.z), noise_radius)
-	_last_motion_radius = noise_radius if moving else 0.0
 	var weight_speed_mult := 1.0 - weight_ratio * 0.5
 	var crouch_speed_mult := CROUCH_SPEED_MULT if current_state == State.CROUCH else 1.0
 	var final_speed: float = speed * weight_speed_mult * crouch_speed_mult
@@ -1043,15 +1046,35 @@ func _physics_process(delta: float) -> void:
 	var intended_travel := Vector2(velocity.x, velocity.z).length() * delta
 	_safe_move(delta)
 	var travel := 0.0
+	var raw_horiz := 0.0
+	var displacement := global_position - stride_start
+	raw_horiz = Vector2(displacement.x, displacement.z).length()
 	if is_on_floor():
 		# The guard can call move_and_slide several times. Count the full
 		# stride, but never a recovery teleport or a push from a wall.
-		var displacement := global_position - stride_start
-		travel = minf(intended_travel, Vector2(displacement.x, displacement.z).length())
+		travel = minf(intended_travel, raw_horiz)
 		if not _swept_beam and moving and GameManager.is_playing() and not UIManager.is_hud_blocked():
 			_sweep_walk += clampf(displacement.dot(dir.normalized()), 0.0, travel)
 			_swept_beam = _sweep_walk >= 0.5
 		ProgressTracker.distance += travel
+	# PHYS-P1-04: Measure post-solve planar speed so wall-running emits 0 phantom noise/dust/full run drain.
+	_last_travel = travel
+	_last_set_vel = velocity
+	_actual_planar_speed = travel / maxf(delta, 0.0001)
+	if _actual_planar_speed > 0.25:
+		_travel_hold = 0.05
+	else:
+		_travel_hold = 0.0
+	_actual_moved = moving and (_actual_planar_speed > 0.25 or _travel_hold > 0.0)
+	if _actual_moved:
+		noise_level = speed_noise + overload_noise_penalty
+	else:
+		noise_level = 0.0
+	_motion_noise_left -= delta
+	if _actual_moved and noise_radius > 0.0 and (_motion_noise_left <= 0.0 or noise_radius > _last_motion_radius):
+		_motion_noise_left = 0.1
+		EventBus.noise_emitted.emit(Vector2(global_position.x, global_position.z), noise_radius)
+	_last_motion_radius = noise_radius if _actual_moved else 0.0
 	_check_fall_recovery()
 
 	var in_fps := _is_fps_view()
@@ -1097,6 +1120,9 @@ func _physics_process(delta: float) -> void:
 	# the last frames of its fade (or reveal unlit cells on the map).
 	_beam_ramp = move_toward(_beam_ramp, 1.0 if flashlight_enabled else 0.0, delta * 14.0)
 	flashlight.visible = _beam_ramp > 0.0 and (flashlight_enabled or flashlight.visible)
+	if not flashlight.visible and is_instance_valid(_near_spill):
+		_near_spill.visible = false
+		_near_spill.light_energy = 0.0
 	var beam_target := _normal_beam_angle * (FLASHLIGHT_FOCUS_SCALE if is_beam_focused() else 1.0)
 	if not is_equal_approx(_beam_core_angle, beam_target):
 		var angle := lerpf(_beam_core_angle, beam_target, 1.0 - exp(-22.0 * delta))
@@ -1109,13 +1135,13 @@ func _physics_process(delta: float) -> void:
 	cone.visible = flashlight_enabled and cone_amber_ok and not in_fps
 	dust.emitting = flashlight_enabled
 
-	if moving and enable_footstep_dust and _footstep_dust_node:
+	if _actual_moved and enable_footstep_dust and _footstep_dust_node:
 		if not _footstep_dust_node.emitting:
 			_footstep_dust_node.emitting = true
 	elif _footstep_dust_node:
 		_footstep_dust_node.emitting = false
 
-	if moving and enable_step_sound and is_on_floor():
+	if _actual_moved and enable_step_sound and is_on_floor():
 		_step_distance += travel
 		if _step_distance >= STRIDE_M:
 			_step_distance = fmod(_step_distance, STRIDE_M)
@@ -1123,7 +1149,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		_step_distance = STRIDE_M * 0.5
 
-	_update_stamina(delta, weight_ratio)
+	_update_stamina(delta, weight_ratio, _actual_moved)
 	_update_battery(delta)
 
 	_tick_attack(delta)
@@ -1201,17 +1227,29 @@ func _update_crouch_body(delta: float) -> void:
 		var to_eye := Vector3(-flashlight_pivot.position.x, TORCH_BELOW_EYE, 0.0) if get_meta(&"inside_well", false) else Vector3.ZERO
 		flashlight.position = flashlight.position.lerp(to_eye, clampf(EYE_LERP_SPEED * delta, 0.0, 1.0))
 
-## Room to stand: nothing between the crouched head and the standing head.
+## Full standing-capsule clearance check (excludes own RID) so off-axis low canopies never clip on stand-up.
 func _has_headroom() -> bool:
-	var crouched_top := CROUCH_CAPSULE_HEIGHT * 0.5 - (STAND_CAPSULE_HEIGHT - CROUCH_CAPSULE_HEIGHT) * 0.5
-	_headroom_ray.from = global_position + Vector3.UP * crouched_top
-	_headroom_ray.to = global_position + Vector3.UP * (STAND_CAPSULE_HEIGHT * 0.5 + STAND_CLEARANCE)
-	return get_world_3d().direct_space_state.intersect_ray(_headroom_ray).is_empty()
+	var cs_node := get_node_or_null("CollisionShape3D") as CollisionShape3D
+	var rad := 0.33
+	if cs_node != null and cs_node.shape is CapsuleShape3D:
+		rad = maxf(0.08, (cs_node.shape as CapsuleShape3D).radius - 0.02)
+	if _headroom_query == null or _headroom_shape == null:
+		_headroom_shape = CapsuleShape3D.new()
+		_headroom_query = PhysicsShapeQueryParameters3D.new()
+		_headroom_query.shape = _headroom_shape
+		_headroom_query.collision_mask = 1
+		_headroom_query.exclude = [get_rid()]
+	_headroom_shape.radius = rad
+	_headroom_shape.height = maxf(rad * 2.0 + 0.05, STAND_CAPSULE_HEIGHT - 0.25 + STAND_CLEARANCE)
+	_headroom_query.transform = Transform3D(Basis.IDENTITY, global_position + Vector3.UP * (0.125 + STAND_CLEARANCE * 0.5))
+	return get_world_3d().direct_space_state.intersect_shape(_headroom_query, 1).is_empty()
 
 # The model and beam follow the same feet. Blocking against a wall adds no sway.
 func view_stride() -> Vector3:
-	var speed := Vector2(velocity.x, velocity.z).length() if is_on_floor() else 0.0
-	return Vector3(_walk_t * 8.0, clampf(speed / 4.0, 0.0, 1.0), 1.0 if current_state == State.RUN else 0.0)
+	var vel_override := Vector2(velocity.x - _last_set_vel.x, velocity.z - _last_set_vel.z).length_squared() > 0.04
+	var raw_speed := Vector2(velocity.x, velocity.z).length() if vel_override else _actual_planar_speed
+	var speed := raw_speed if is_on_floor() else 0.0
+	return Vector3(_walk_t * 8.0, clampf(speed / 4.0, 0.0, 1.0), 1.0 if (current_state == State.RUN and _actual_moved) else 0.0)
 
 
 func _settle_beam(delta: float, travel: float, first_person: bool) -> void:
@@ -1289,11 +1327,11 @@ func _enter_state(s: State) -> void:
 func _can_run() -> bool:
 	return stamina > 0.0 and not _winded
 
-func _update_stamina(delta: float, weight_ratio: float = 0.0) -> void:
+func _update_stamina(delta: float, weight_ratio: float = 0.0, moving_sprint: bool = true) -> void:
 	var prev := stamina
 	var maximum: float = stats.stamina_max
 	var remaining := prev
-	if current_state == State.RUN:
+	if current_state == State.RUN and moving_sprint:
 		var drain_mult := 1.0 + weight_ratio * 0.5
 		remaining = maxf(0.0, prev - stats.stamina_drain_per_sec * drain_mult * delta)
 	elif prev == maximum and not _winded:
@@ -1353,21 +1391,45 @@ func _update_battery(delta: float) -> void:
 	_report_battery_drain(remaining, charge_limit)
 	_sync_battery_power(remaining)
 
+func _apply_flashlight_visuals(on: bool, sync_rig: bool = true) -> void:
+	if is_instance_valid(flashlight):
+		flashlight.visible = on
+	if is_instance_valid(dust):
+		dust.emitting = on
+	if is_instance_valid(cone) and not on:
+		cone.visible = false
+	if is_instance_valid(_near_spill):
+		_near_spill.visible = on and battery > 0.0 and _beam_ramp > 0.01
+		if not _near_spill.visible:
+			_near_spill.light_energy = 0.0
+	if sync_rig and not on and is_inside_tree():
+		var hands := get_tree().root.find_child("FirstPersonHandsRig", true, false)
+		if hands != null and hands.has_method("sync_blackout_now"):
+			hands.call("sync_blackout_now")
+		for e: Node in get_tree().get_nodes_in_group("enemies"):
+			if is_instance_valid(e) and "_rig" in e:
+				var er: Variant = e.get("_rig")
+				if er != null and er.has_method("sync_blackout_now"):
+					er.call("sync_blackout_now", true)
+
 func _sync_battery_power(charge: float = battery) -> void:
 	# A recharge is not a tap: it must never arm Overdrive, vibrate the
 	# phone or override an intentional switch-off.
 	if _light_died and charge > 0.0:
 		_light_died = false
 		flashlight_enabled = true
+		_beam_ramp = 1.0
+		_apply_flashlight_visuals(true)
 		_publish_flashlight_state()
 	elif charge <= 0.0 and flashlight_enabled:
 		flashlight_enabled = false
 		_light_died = true
+		_beam_ramp = 0.0
+		_apply_flashlight_visuals(false)
 		_publish_flashlight_state()
-		if is_instance_valid(flashlight):
-			flashlight.visible = false
-		if is_instance_valid(dust):
-			dust.emitting = false
+	elif charge <= 0.0 and is_instance_valid(_near_spill):
+		_near_spill.visible = false
+		_near_spill.light_energy = 0.0
 
 # One shared motor. Incidental feedback yields to a pending network signature.
 func _can_pulse() -> bool:
@@ -1484,6 +1546,9 @@ func _publish_flashlight_state(switch_pressed: bool = false) -> void:
 
 func toggle_flashlight() -> void:
 	if battery <= 0.0:
+		flashlight_enabled = false
+		_beam_ramp = 0.0
+		_apply_flashlight_visuals(false)
 		var now := Time.get_ticks_msec()
 		if gameplay_active and GameManager.is_playing() and now >= _next_empty_light_ms:
 			_next_empty_light_ms = now + 2400
@@ -1503,7 +1568,9 @@ func toggle_flashlight() -> void:
 			tactile_ms = 32
 			consume_battery(float(result.get("battery_cost", 0.0)))
 			EventBus.inventory_notice.emit(LocalizationManager.t("HUD_OVERDRIVE_READY"))
-
+	if not flashlight_enabled:
+		_beam_ramp = 0.0
+	_apply_flashlight_visuals(flashlight_enabled)
 	_publish_flashlight_state(true)
 	_pulse(tactile_ms)
 
@@ -1614,9 +1681,11 @@ func _safe_move(delta: float) -> void:
 				if not test_move(lifted, adv_probe, null, safe_margin):
 					var cs_node := get_node_or_null("CollisionShape3D") as CollisionShape3D
 					var cap_half := 0.8
+					var cs_center_y := global_position.y
 					if cs_node != null and cs_node.shape is CapsuleShape3D:
 						cap_half = (cs_node.shape as CapsuleShape3D).height * 0.5
-					var feet_y := global_position.y - cap_half
+						cs_center_y = cs_node.global_position.y
+					var feet_y := cs_center_y - cap_half
 					var hit_pt := step_hit.get_position()
 					var ray_xz := Vector2(hit_pt.x, hit_pt.z) + Vector2(fwd_dir.x, fwd_dir.z) * 0.08
 					var ray := PhysicsRayQueryParameters3D.create(
@@ -1639,8 +1708,8 @@ func _safe_move(delta: float) -> void:
 		_collision_guard.move_guarded(self, velocity, delta)
 	else:
 		move_and_slide()
-	if _airborne_sec > 0.10 and incoming.y < -2.5 and is_on_floor() and not _ViewMotion.calm():
-		_landing_drop = clampf((-incoming.y - 2.5) * 0.012, 0.0, 0.085)
+	# Single unified landing dip (<= 0.08 m, <= 0.20 s) is owned by camera_follow_3d.gd.
+	_landing_drop = 0.0
 	incoming.y = 0.0
 	if incoming.length_squared() < 0.25:
 		return
@@ -1824,9 +1893,15 @@ class LockedSupply extends Node3D:
 		opened = true
 		if is_in_group(&"interactable"):
 			remove_from_group(&"interactable")
-		# Raised lid makes the cache state legible even with Reduce Motion.
-		_lid.position = Vector3(0.0, 0.43, -0.13)
-		_lid.rotation.x = 0.92
+		# Raised lid makes the cache state legible even with Reduce Motion (150 ms hinge ease when motion allowed).
+		var calm_lid := bool(SettingsManager.get_setting("reduce_ui_motion", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false))
+		if feedback and not calm_lid and is_inside_tree():
+			var ltw := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			ltw.parallel().tween_property(_lid, "position", Vector3(0.0, 0.43, -0.13), 0.15)
+			ltw.parallel().tween_property(_lid, "rotation:x", 0.92, 0.15)
+		else:
+			_lid.position = Vector3(0.0, 0.43, -0.13)
+			_lid.rotation.x = 0.92
 		if not ProgressTracker.is_loot_taken(district_key + ":loot"):
 			var loot := REWARD_SCENE.instantiate() as ItemPickup3D
 			loot.item_id = &"battery"
@@ -2037,13 +2112,27 @@ func _throw_tactical_item(id: StringName) -> bool:
 		return false
 	# All failure paths precede the durable cooldown reservation. No awaits
 	# between reserve and launch; the already-live district owns the effect.
-	var effect := TacticalThrow.new()
-	effect.name = effect_name
-	effect.configure(id, from, landing, bool(SettingsManager.get_setting("reduce_flash", false)))
-	district.add_child(effect)
+	var gesture_kind: StringName = &"throw_firework" if id == &"firework" else &"throw_molotov"
 	var hands := get_tree().root.find_child("FirstPersonHandsRig", true, false)
 	if hands != null and hands.has_method("trigger_use_gesture"):
-		hands.call("trigger_use_gesture", &"throw", 0.22)
+		hands.call("trigger_use_gesture", gesture_kind, 0.24)
+	# CMB-05: Sync projectile release to 110 ms windup apex (instant under Reduce Motion, rollback-safe on pause/death/switch).
+	var calm_throw := bool(SettingsManager.get_setting("reduce_ui_motion", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false))
+	var launch := func() -> void:
+		if not is_instance_valid(self) or not is_inside_tree() or not is_instance_valid(district) or not district.is_inside_tree():
+			return
+		if not GameManager.is_playing() or get_tree().paused or hp <= 0.0:
+			return
+		if district.has_node(NodePath(effect_name)):
+			return
+		var effect := TacticalThrow.new()
+		effect.name = effect_name
+		effect.configure(id, from, landing, bool(SettingsManager.get_setting("reduce_flash", false)))
+		district.add_child(effect)
+	if calm_throw or not is_physics_processing():
+		launch.call()
+	else:
+		get_tree().create_timer(0.11, false).timeout.connect(launch, CONNECT_ONE_SHOT)
 	return true
 
 
@@ -2288,6 +2377,20 @@ var _uv_on: bool = false
 var _uv_tick: float = 0.0
 var _flashlight_color: Color = Color.WHITE
 var _default_flashlight_color := FLASHLIGHT_COLOR
+
+func is_uv_on() -> bool:
+	return _uv_on
+
+func set_uv_mode(on: bool) -> bool:
+	if on and not ProgressTracker.has_crafted("uv_flashlight"):
+		EventBus.inventory_notice.emit(LocalizationManager.t("UV_NEEDS_BLUEPRINT"))
+		return false
+	var target := on and flashlight_enabled
+	var changed := target != _uv_on
+	_set_uv(target)
+	if changed:
+		EventBus.inventory_notice.emit(LocalizationManager.t("UV_ON" if _uv_on else "UV_OFF"))
+	return _uv_on == on
 
 func toggle_uv() -> void:
 	if not ProgressTracker.has_crafted("uv_flashlight"):
@@ -2643,7 +2746,9 @@ func _track_dodge_tap(dir_2d: Vector2, delta: float) -> void:
 	_tap_held = held
 
 func _handle_dodge(dir: Vector2) -> void:
-	if _dodge_cooldown > 0.0 or _stun_timer > 0.0 or not gameplay_active:
+	if _dodge_cooldown > 0.0 or _stun_timer > 0.0 or not gameplay_active or not can_move or _in_hiding:
+		return
+	if get_meta(&"inside_well", false):
 		return
 	if stamina < DODGE_COST:
 		return
@@ -2681,7 +2786,7 @@ func _sync_transform(pos: Vector3, rot: float, hp_ratio: float = -1.0, battery_r
 	if battery_ratio >= 0.0:
 		battery = battery_ratio * battery_max
 	flashlight_enabled = fl
-	flashlight.visible = fl
+	_apply_flashlight_visuals(fl, false)
 
 func _emit_footstep(weight_ratio: float) -> void:
 	if _footstep_system == null or not is_instance_valid(_footstep_system):
@@ -2721,6 +2826,7 @@ func _enter_hiding(spot: Node3D) -> void:
 	_hiding_spot = spot
 	_in_hiding = true
 	can_move = false
+	_dash_timer = 0.0
 	velocity = Vector3.ZERO
 	var target_pos := Vector3(spot.global_position.x, global_position.y, spot.global_position.z)
 	var quiet := bool(SettingsManager.get_setting("reduce_ui_motion", false)) or bool(SettingsManager.get_setting("reduce_camera_motion", false))
@@ -2743,6 +2849,7 @@ func _exit_hiding(step_out: bool = true) -> void:
 		elif step_out and _hiding_spot.is_inside_tree() and _hiding_spot.has_method("exit"):
 			_hiding_spot.call("exit")
 	_in_hiding = false
+	_dash_timer = 0.0
 	# P1-A3-07: Keep movement locked while the 0.20 s egress tween clears the shell.
 	can_move = not egress_active
 	visibility = 1.0
@@ -2759,7 +2866,6 @@ var _upgrade_range_bonus: float = 0.0
 var _scene_flashlight_energy: float = FLASHLIGHT_ENERGY
 var _scene_flashlight_range: float = FLASHLIGHT_RANGE
 
-var _headroom_ray := PhysicsRayQueryParameters3D.new()
 var _near_ray := PhysicsRayQueryParameters3D.new()
 var _near_excluded: Array[RID] = []
 var _near_exclusions_left: float = 0.0
@@ -2823,6 +2929,9 @@ func _update_low_battery_flicker() -> void:
 		_flicker_next_msec = 0
 		_flickering = false
 		_held_flicker_scale = 1.0
+		if is_instance_valid(_near_spill):
+			_near_spill.visible = false
+			_near_spill.light_energy = 0.0
 		if flashlight.light_energy != _base_flashlight_energy:
 			flashlight.light_energy = _base_flashlight_energy
 		return

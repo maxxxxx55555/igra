@@ -192,6 +192,7 @@ var _weather_id: int = 0
 var _threat: float = 0.0
 ## The turn of the district bed (0 on entering a district, one more at every restart of it) and the seed of the run that sets which variant and where it starts.
 var _bed_turn: int = 0
+var _active_dark_pitch: float = 1.0
 var _run_seed: int = 0
 var _bed_timer: Timer = null
 var _resting: bool = false
@@ -476,19 +477,24 @@ func _play_track(stream: AudioStream, new_mood: Mood, instant: bool) -> void:
 		if _active.volume_db < next.volume_db:
 			next = _active
 	var prev: AudioStreamPlayer = _b if next == _a else _a
-	_active = next
 	if instant:
 		_retire(prev)
-		_start_bed(next, stream, new_mood)
+		if not _start_bed(next, stream, new_mood):
+			return
 		next.volume_db = _track_db(new_mood)
+		_commit_bed_started(next, stream, new_mood)
 	elif next.playing and next.stream != stream and next.volume_db > MUTE_DB:
 		_fade = _new_fade()
 		_fade.tween_property(next, "volume_linear", 0.0, 0.09).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		_fade.tween_callback(_crossfade.bind(prev, next, stream, new_mood))
 	else:
 		_crossfade(prev, next, stream, new_mood)
+
+func _commit_bed_started(deck: AudioStreamPlayer, stream: AudioStream, new_mood: Mood) -> void:
+	_active = deck
 	if new_mood in [Mood.AMBIENT, Mood.TENSION, Mood.BATTLE]:
-		_bed_timer.start(bed_time(stream.get_length()) / (_bed_key() if new_mood == Mood.AMBIENT else 1.0))
+		var scale_div := _active_dark_pitch if (new_mood == Mood.AMBIENT and AMBIENCE_DARK_BY_DISTRICT.values().has(_ambient_path)) else 1.0
+		_bed_timer.start(bed_time(stream.get_length()) / maxf(scale_div, 0.5))
 	else:
 		_bed_timer.stop()
 	track_changed.emit(int(new_mood))
@@ -500,6 +506,8 @@ func _retire(deck: AudioStreamPlayer) -> void:
 
 func _start_bed(deck: AudioStreamPlayer, stream: AudioStream, kind: Mood) -> bool:
 	if deck.playing and deck.stream == stream:
+		if kind == Mood.AMBIENT:
+			_sync_dark_stem_pitch(deck.pitch_scale)
 		return true
 	deck.stop()
 	# AUD-P1-07: Hard centralized voice-cap admission — never play a 25th voice.
@@ -507,7 +515,10 @@ func _start_bed(deck: AudioStreamPlayer, stream: AudioStream, kind: Mood) -> boo
 		return false
 	deck.stream = stream
 	deck.volume_db = MUTE_DB
-	deck.pitch_scale = _bed_key() if kind == Mood.AMBIENT else 1.0
+	var target_pitch := _bed_key() if kind == Mood.AMBIENT else 1.0
+	deck.pitch_scale = target_pitch
+	if kind == Mood.AMBIENT:
+		_sync_dark_stem_pitch(target_pitch)
 	var entry_window := stream.get_length() if kind == Mood.TENSION else 0.5
 	var offset := _bed_start(stream) if kind == Mood.AMBIENT else randf_range(0.0, entry_window)
 	deck.play(0.0 if kind == Mood.VICTORY else offset)
@@ -517,9 +528,16 @@ func _start_bed(deck: AudioStreamPlayer, stream: AudioStream, kind: Mood) -> boo
 			_bg_paused_players.append(deck)
 	return true
 
+func _sync_dark_stem_pitch(pitch: float) -> void:
+	_active_dark_pitch = pitch if AMBIENCE_DARK_BY_DISTRICT.values().has(_ambient_path) else 1.0
+	var dark_stem := _layers.get("ambient_dark") as AudioStreamPlayer
+	if is_instance_valid(dark_stem) and absf(dark_stem.pitch_scale - _active_dark_pitch) > 0.0001:
+		dark_stem.pitch_scale = _active_dark_pitch
+
 func _crossfade(prev: AudioStreamPlayer, next: AudioStreamPlayer, stream: AudioStream, kind: Mood) -> void:
 	if not _start_bed(next, stream, kind):
 		return
+	_commit_bed_started(next, stream, kind)
 	_fade = _new_fade()
 	_fade.tween_method(_mix_beds.bind(prev, next, prev.volume_linear, next.volume_linear,
 		db_to_linear(_track_db(kind))), 0.0, 1.0, FADE_TIME)
@@ -895,8 +913,8 @@ func play_sting() -> void:
 func _play_wow_cue_first_light() -> void:
 	if _first_light_cue_done:
 		return
-	_first_light_cue_done = true
-	_play_wow_cue("first_light")
+	if _play_wow_cue("first_light"):
+		_first_light_cue_done = true
 
 func _on_district_restored_wow(_district_id: StringName, _stage: int) -> void:
 	if is_instance_valid(_sting):
@@ -913,12 +931,12 @@ func _clear_cues() -> void:
 		if is_instance_valid(voice):
 			_retire(voice)
 
-func _play_wow_cue(kind: String) -> void:
+func _play_wow_cue(kind: String) -> bool:
 	var cue := WOW_CUE_BY_KIND.get(kind) as AudioStream
 	if not _audio_unlocked or _backgrounded or cue == null or _wow_cue == null:
-		return
+		return false
 	if _wow_cue.playing and _wow_cue.stream == cue:
-		return
+		return true
 	if is_instance_valid(_sting):
 		_sting.stop()
 	# Let the current performance ring out on its own playback cursor.
@@ -932,10 +950,11 @@ func _play_wow_cue(kind: String) -> void:
 		_cue_release.tween_property(outgoing, "volume_linear", 0.0, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 		_cue_release.tween_callback(_retire.bind(outgoing))
 	if is_instance_valid(AudioManager) and not AudioManager.ensure_voice_slot():
-		return
+		return false
 	_wow_cue.volume_db = FULL_DB
 	_wow_cue.stream = cue
 	_wow_cue.play()
+	return true
 
 func _tick_lantern(delta: float) -> void:
 	if not _audio_unlocked or _nocturnal == null:
@@ -985,8 +1004,10 @@ func _tick_layers(delta: float) -> void:
 				continue
 			# Every entry of a stem is a third of a loop or more away from its last one, so two stems never line up the same way twice.
 			_stem_turn += 1
-			pl.pitch_scale = _bed_key() if key == "ambient_dark" else 1.0
+			pl.pitch_scale = _active_dark_pitch if key == "ambient_dark" else 1.0
 			pl.play(float(bed_slot(_stem_turn, 1, _run_seed)["offset"]) * pl.stream.get_length())
+		elif key == "ambient_dark" and pl.playing and absf(pl.pitch_scale - _active_dark_pitch) > 0.0001:
+			pl.pitch_scale = _active_dark_pitch
 		elif want <= 0.01 and pl.playing and pl.volume_db <= MUTE_DB + 0.1:
 			pl.stop()
 

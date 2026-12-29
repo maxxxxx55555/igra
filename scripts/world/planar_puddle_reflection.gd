@@ -11,6 +11,10 @@ var _cam: Camera3D
 var _puddle_mat: ShaderMaterial
 var _active: bool = false
 var _active_tier: int = -1
+var _last_cam_xf: Transform3D = Transform3D.IDENTITY
+var _last_cam_fov: float = -1.0
+var _update_cd: float = 0.0
+const UPDATE_INTERVAL_SEC: float = 0.05  # 20 Hz desktop throttle (dirty-checked)
 
 func bind_puddle_material(mat: ShaderMaterial) -> void:
 	_puddle_mat = mat
@@ -39,7 +43,7 @@ func _ready() -> void:
 	if _puddle_mat != null:
 		_puddle_mat.set_shader_parameter(&"planar_tex", _vp.get_texture())
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _vp == null or _cam == null or _puddle_mat == null:
 		return
 	var tier := int(SettingsManager.get_setting("graphics_tier", 0))
@@ -50,6 +54,7 @@ func _process(_delta: float) -> void:
 		if _active:
 			_active = false
 			_active_tier = -1
+			_last_cam_fov = -1.0
 			_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 			_puddle_mat.set_shader_parameter(&"planar_strength", 0.0)
 		return
@@ -57,10 +62,19 @@ func _process(_delta: float) -> void:
 	var main_cam := main_vp.get_camera_3d() if main_vp != null else null
 	if main_cam == null:
 		return
+	_update_cd -= delta
+	var xf := main_cam.global_transform
+	var cam_dirty := (not xf.is_equal_approx(_last_cam_xf)) or (not is_equal_approx(main_cam.fov, _last_cam_fov)) or (not _active) or (_active_tier != tier)
+	if not cam_dirty:
+		return
+	if _update_cd > 0.0 and _active and _active_tier == tier:
+		return
+	_update_cd = UPDATE_INTERVAL_SEC
+	_last_cam_xf = xf
+	_last_cam_fov = main_cam.fov
 	var target_sz := Vector2i(maxi(256, int(main_vp.size.x * SCALE)), maxi(144, int(main_vp.size.y * SCALE)))
 	if _vp.size != target_sz:
 		_vp.size = target_sz
-	var xf := main_cam.global_transform
 	var pos := xf.origin
 	pos.y = 2.0 * PLANE_Y - pos.y
 	var fwd := -xf.basis.z
@@ -71,11 +85,10 @@ func _process(_delta: float) -> void:
 	_cam.fov = main_cam.fov
 	_cam.near = main_cam.near
 	_cam.global_transform = Transform3D(Basis(right, up.normalized(), -fwd.normalized()), pos)
-	if not _active or _active_tier != tier:
-		_active = true
-		_active_tier = tier
-		_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-		_puddle_mat.set_shader_parameter(&"planar_strength", 0.42 if tier == 2 else 0.54)
+	_active = true
+	_active_tier = tier
+	_puddle_mat.set_shader_parameter(&"planar_strength", 0.42 if tier == 2 else 0.54)
+	_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func _exit_tree() -> void:
 	if _puddle_mat != null:

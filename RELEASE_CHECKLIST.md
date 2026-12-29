@@ -4,6 +4,18 @@
 
 Record the commit, artifact SHA-256, device, tester and date for each pass. Leave unverified items open. See the [owner runbook](docs/MONETIZATION_GO_LIVE_GUIDE.md) for console steps and [prior checklist](https://github.com/maxxxxx55555/igra/blob/465f608213305639d1e3942a457c8dad6ad3071e/RELEASE_CHECKLIST.md) for historical evidence.
 
+## Cycle 54 release
+
+Branch `cycle53/masterpiece-hardcore-10of10`, on top of Codex `5604da1867e2ba1e0185d2525142e335924d8ffa`. Single frozen `S_C54` commit with zero post-freeze tracked edits.
+
+- [x] **Step 0 (sync, music audit, cleanup):** pulled Codex `5604da186`, fixed `music_audit.py` role separation (`43 KEEP, 0 RE-EDIT, 0 REPLACE`), audited all emails (zero stray emails; Play privacy policy + OFL + test fixtures preserved), removed dead unreferenced `ui_tab.ogg`, `ui_key.svg`, `ui_settings.svg`.
+- [x] **Block 1 (blackout, 24-voice cap, physics, destructibles):** atomic `NearFootSpill`/`lamp_near` OFF, synchronous Frame-1 `sync_blackout_now()` (`12/12` `DARK_0px`), pooled `RainLensWipeDirector` (`0` orphans) + voice-capped `radio`/`journal`/`endings`/transactional `music_manager` + `_active_dark_pitch` sync + live `district_atmosphere` power bed, crouched curb origin (`60/60`), capsule headroom, locked dodge rejection, post-solve planar sprint noise/stamina, world-coord `district_dressing` destructibles + immediate `<= 24` shard cap.
+- [x] **Block 2 (Minimal PUBG HUD, UtilityTray, UV, tutorial, UI):** synchronous `UtilityTray` rebuild + `TrayClose >= 48 px` + painted icons/counts + idempotent `set_uv_mode`, `Interactor.interaction_succeeded` + `Continue` resume + `Hand` 0-overlap, `FlashlightUpgrade` live resize + ASCII `->`, wrapped Shop disclosures `>= 16 px`, NG+ bottom safe inset, C53 `skill_button` regen preview, `>= 16 px` non-vanishing city map pins.
+- [x] **Block 3 (11-district identity, vehicles, shed, grass, 16-tech):** `FirstRouteIdentity` vignettes for D4/D5/D7/D8/D9/D10/D11, clean curb-layby `RELAY_OFFSETS`, `2.45 m` `B9Fence`, `SovietVehicles` replacing `Urban_Wreck` + weathered sill dirt/roughness, dark `wood_siding` `KeeperShed`, near-faded `dead_grass`, 4-step GLES-safe tangent parallax, live `skyline` PBR bind/release, pooled `PuddleRipples`.
+- [x] **Block 4 (10/10 audio, combat juice, campaign pacing):** `sfx_break_{wood,glass,metal}.ogg`, `substation_isolator.ogg`, brass `ui_back.ogg`, clearer `sfx_well_splash_fall.ogg`, `< 80 Hz` carved music, 12-species `>= 400 ms` vocal tells, anchored occluded `AtmosphereAudioRig`, sustained ending arcs, distinct Molotov/firework offhand + `110 ms` windup apex, smoothed `D6->D7` (`1.54x`) & `D10->D11` (`1.38x`), voluntary Survivor evacuation, quick starter daily.
+- [x] **Block 5 (perf, provenance, store art, tests):** `is_perceptible` basis/FOV/target cache, real `>= 25 m` `--route-stress`, cached `lamp_ground`, dirty/20 Hz `planar_puddle_reflection`, mandatory `TLS_EXPORT_RECEIPT.json` pre-publish check, `store/icon-512.png`, Cyrillic-clean `1024x500` EN/RU feature graphics, hardened `c50_world` & `c50_hud`.
+- [ ] **Held (`G8-P0-03`):** move production tag `v2.0.0` and dispatch signed Play AAB only after Dot final `10/10 GO` and physical phone test.
+
 ## Cycle 53 release
 
 Branch `cycle53/masterpiece-hardcore-10of10`, branched from preserved Cycle 52 checkpoint `2f5e5e3a26cb726b266b2d5f8fae33da59799d2c`. Frozen on a single `S_C53` commit with zero post-freeze tracked edits.

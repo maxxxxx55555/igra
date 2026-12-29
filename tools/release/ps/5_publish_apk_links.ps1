@@ -44,6 +44,42 @@ if ($LASTEXITCODE -ne 0) { throw 'Not logged in. Run: gh auth login' }
 $head = Invoke-Native $git @('rev-parse', 'HEAD')
 $null = Invoke-Native $gh @('api', "repos/$Slug/commits/$head", '--jq', '.sha')  # The commit has to be on GitHub first.
 
+# A07: Strictly validate embedded provenance & durable per-artifact SHA-256 receipt BEFORE ANY remote tag/release mutation!
+$provFile = Join-Path $Out 'build_provenance_stamped.json'
+if (-not (Test-Path -LiteralPath $provFile)) {
+    throw "A07: Missing mandatory stamped build provenance file: $provFile"
+}
+$prov = [IO.File]::ReadAllText($provFile) | ConvertFrom-Json
+if (-not $prov.source_commit -or $prov.source_commit.ToLower() -ne $head.ToLower()) {
+    throw "A07: Stamped build provenance '$($prov.source_commit)' != HEAD '$head'."
+}
+$exportReceiptPath = Join-Path $Out 'TLS_EXPORT_RECEIPT.json'
+if (-not (Test-Path -LiteralPath $exportReceiptPath)) {
+    throw "A07: Missing mandatory export receipt: $exportReceiptPath"
+}
+$exportReceipt = [IO.File]::ReadAllText($exportReceiptPath) | ConvertFrom-Json
+if (-not $exportReceipt.source_commit -or $exportReceipt.source_commit.ToLower() -ne $head.ToLower()) {
+    throw "A07: Export receipt commit '$($exportReceipt.source_commit)' != HEAD '$head'."
+}
+$receiptPath = Join-Path $Out 'TLS_RELEASE_SHA256.json'
+$receipt = [ordered]@{ source_commit = $head; tag = $tag; artifacts = @{} }
+foreach ($name in $apks.Keys) {
+    $file = Join-Path $Out $name
+    $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLower()
+    $size = (Get-Item -LiteralPath $file).Length
+    $rec = $exportReceipt.artifacts.$name
+    if (-not $rec -or $rec.sha256.ToLower() -ne $digest -or [long]$rec.bytes -ne $size -or $rec.embedded_commit.ToLower() -ne $head.ToLower()) {
+        throw "A07: Artifact '$name' failed pre-publish receipt verification (sha=$digest size=$size)."
+    }
+    $receipt.artifacts[$name] = @{
+        sha256 = $digest
+        bytes = $size
+        source_commit = $head
+        embedded_commit = $rec.embedded_commit.ToLower()
+    }
+}
+[IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json -Depth 4))
+
 $notes = Join-Path ([IO.Path]::GetTempPath()) "tls-notes-$PID.md"
 [IO.File]::WriteAllText($notes, @"
 Test build of commit $head for Android phones (arm64, Android 10 or newer). Not for the store: it is signed with a debug key and shows Google's test ads.
@@ -64,27 +100,6 @@ try {
 } finally {
     Remove-Item -LiteralPath $notes -ErrorAction SilentlyContinue
 }
-$receiptPath = Join-Path $Out 'TLS_RELEASE_SHA256.json'
-$receipt = [ordered]@{ source_commit = $head; tag = $tag; artifacts = @{} }
-foreach ($name in $apks.Keys) {
-    $file = Join-Path $Out $name
-    $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLower()
-    $size = (Get-Item -LiteralPath $file).Length
-    $receipt.artifacts[$name] = @{
-        sha256 = $digest
-        bytes = $size
-        source_commit = $head
-    }
-}
-# G8-P1-02: Refuse publishing if a pre-existing provenance manifest in $Out records a different commit.
-$provFile = Join-Path $Out 'build_provenance_stamped.json'
-if (Test-Path -LiteralPath $provFile) {
-    $prov = [IO.File]::ReadAllText($provFile) | ConvertFrom-Json
-    if (-not $prov.source_commit -or $prov.source_commit.ToLower() -ne $head.ToLower()) {
-        throw "G8-P1-02: Stamped build provenance '$($prov.source_commit)' != HEAD '$head'."
-    }
-}
-[IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json -Depth 4))
 foreach ($name in $apks.Keys) {
     Invoke-Native $gh @('release', 'upload', $tag, "$(Join-Path $Out $name)#$($apks[$name])", '-R', $Slug, '--clobber')
 }

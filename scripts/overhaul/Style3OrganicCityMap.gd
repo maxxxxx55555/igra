@@ -326,8 +326,8 @@ static func draw_city_map(
 	var compass := Vector2(rect.end.x - 42.0, rect.position.y + 46.0)
 	draw_compass_rose(canvas, compass, 17.0, mono)
 	var compact := OrganicCityMapRenderer.touch_extent(canvas.get_viewport()) > 64.0
-	var min_size := font_px(canvas, 10)
-	var percent_px := font_px(canvas, 20 if compact else 13)
+	var min_size := maxi(16, font_px(canvas, 16))
+	var percent_px := maxi(16, font_px(canvas, 20 if compact else 16))
 	var occupied: Array[Rect2] = [Rect2(compass - Vector2(26, 36), Vector2(52, 62))]
 	for uv: Vector2 in COORDS:
 		occupied.append(Rect2(_pt(rect, uv.x, uv.y) - Vector2(21, 21), Vector2(42, 42)))
@@ -382,7 +382,15 @@ static func draw_city_map(
 		var plate := Rect2(Vector2(plate_x, plate_y).round(), Vector2(plate_w, plate_h))
 		plate = _place_plate(plate, rect.grow(-6.0), occupied)
 		if not plate.has_area():
-			continue
+			# UI-14: Never silently vanish a district pin/label — fall back to closest clamped slot inside sheet.
+			var safe_rect := rect.grow(-4.0)
+			plate = Rect2(
+				Vector2(
+					clampf(c.x - plate_w * 0.5, safe_rect.position.x, maxf(safe_rect.position.x, safe_rect.end.x - plate_w)),
+					clampf(c.y + 18.0, safe_rect.position.y, maxf(safe_rect.position.y, safe_rect.end.y - plate_h))
+				).round(),
+				Vector2(plate_w, plate_h)
+			)
 		occupied.append(plate.grow(3.0))
 		var anchor := c.clamp(plate.position, plate.end)
 		var leader := (anchor - c).normalized()

@@ -9,8 +9,9 @@ enum Kind { WOOD_CRATE, BARRICADE_BOARD, GLASS_BOTTLE, METAL_SIGN }
 
 const MAX_ACTIVE_SHARDS: int = 24
 const SHARD_LIFE_SEC: float = 2.4
-const SFX_WOOD := preload("res://assets/audio/sfx/sfx_melee_hit_flesh.ogg")
-const SFX_METAL := preload("res://assets/audio/sfx/sfx_melee_hit_metal.ogg")
+const SFX_WOOD_PATH := "res://assets/audio/sfx/sfx_break_wood.ogg"
+const SFX_GLASS_PATH := "res://assets/audio/sfx/sfx_break_glass.ogg"
+const SFX_METAL_PATH := "res://assets/audio/sfx/sfx_break_metal.ogg"
 
 static var _active_shards: Array[Node3D] = []
 static var _shared_mats: Dictionary = {}
@@ -112,8 +113,17 @@ func _setup() -> void:
 			_mesh.mesh = m
 			_mesh.position = Vector3(0.0, 1.05, 0.0)
 			_mesh.material_override = _mat_for(kind)
-			box.size = Vector3(1.55, 0.34, 0.14)
-			col.position = Vector3(0.0, 1.05, 0.0)
+			for sx: float in [-0.66, 0.66]:
+				var leg := MeshInstance3D.new()
+				var lm := BoxMesh.new()
+				lm.size = Vector3(0.08, 1.18, 0.08)
+				leg.mesh = lm
+				leg.material_override = _mat_for(kind)
+				leg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				leg.position = Vector3(sx, -0.46, 0.0)
+				_mesh.add_child(leg)
+			box.size = Vector3(1.55, 1.18, 0.14)
+			col.position = Vector3(0.0, 0.59, 0.0)
 		Kind.GLASS_BOTTLE:
 			max_hp = 5.0
 			var cm := CylinderMesh.new()
@@ -133,8 +143,19 @@ func _setup() -> void:
 			_mesh.mesh = sm
 			_mesh.position = Vector3(0.0, 0.85, 0.0)
 			_mesh.material_override = _mat_for(kind)
-			box.size = Vector3(0.56, 0.48, 0.14)
-			col.position = Vector3(0.0, 0.85, 0.0)
+			var post := MeshInstance3D.new()
+			var pm := CylinderMesh.new()
+			pm.top_radius = 0.025
+			pm.bottom_radius = 0.03
+			pm.height = 0.86
+			pm.radial_segments = 6
+			post.mesh = pm
+			post.material_override = _mat_for(kind)
+			post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			post.position = Vector3(0.0, -0.42, 0.0)
+			_mesh.add_child(post)
+			box.size = Vector3(0.56, 1.06, 0.14)
+			col.position = Vector3(0.0, 0.53, 0.0)
 	hp = max_hp
 	col.shape = box
 	_shape = col
@@ -179,18 +200,33 @@ func shatter(impulse_dir: Vector3 = Vector3.UP) -> void:
 func _play_break_sfx(vol_db: float) -> void:
 	if not is_instance_valid(AudioManager):
 		return
-	var sfx: AudioStream = SFX_METAL if kind in [Kind.METAL_SIGN, Kind.GLASS_BOTTLE] else SFX_WOOD
-	AudioManager.play_sound_3d(sfx, global_position, vol_db, &"Combat")
+	var sfx_path: String = SFX_WOOD_PATH
+	if kind == Kind.GLASS_BOTTLE:
+		sfx_path = SFX_GLASS_PATH
+	elif kind == Kind.METAL_SIGN:
+		sfx_path = SFX_METAL_PATH
+	var sfx := load(sfx_path) as AudioStream
+	if sfx != null:
+		AudioManager.play_sound_3d(sfx, global_position, vol_db, &"Combat")
 
 func _spawn_shards(impulse_dir: Vector3) -> void:
 	var host := get_parent()
 	if host == null or not is_instance_valid(host):
 		return
 	var shard_n := 5 if kind == Kind.WOOD_CRATE else 4
-	# Evict oldest shard cluster so active shards NEVER exceed MAX_ACTIVE_SHARDS.
+	# A05: Purge invalid entries and detach oldest immediately BEFORE queue_free()
+	# so live in-tree shard meshes NEVER exceed MAX_ACTIVE_SHARDS (24) on ANY tick!
+	var i_clean := _active_shards.size() - 1
+	while i_clean >= 0:
+		var cand := _active_shards[i_clean]
+		if not is_instance_valid(cand) or not cand.is_inside_tree():
+			_active_shards.remove_at(i_clean)
+		i_clean -= 1
 	while _active_shards.size() > 0 and active_shard_count() + shard_n > MAX_ACTIVE_SHARDS:
 		var oldest := _active_shards.pop_front() as Node3D
 		if is_instance_valid(oldest):
+			if oldest.get_parent() != null:
+				oldest.get_parent().remove_child(oldest)
 			oldest.queue_free()
 	var cluster := _ShardCluster.new()
 	cluster.owner_script = get_script() as Script

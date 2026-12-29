@@ -174,6 +174,13 @@
     "sha256": "eacceedd9c403aae3253db2557842f419fac0d0f2a12df97645eda8e6f8ce106",
     "source": "gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)"
   },
+  "assets/audio/ambience/district_details/substation_isolator.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original, CC0-1.0 equivalent",
+    "modifications": "Cycle 54 original procedural foley, Mono Vorbis encoding.",
+    "sha256": "6357b2079c2b1687001275054141b79e3b26069d855b451937c41acd570f507a",
+    "source": "Cycle 54 procedural foley (assets/audio/LICENSES_REAL_AUDIO.md)"
+  },
   "assets/audio/ambience/district_details/suburbs_dog_bark.ogg": {
     "author": "Last Streetlight project",
     "license": "Project original (no separate license documented)",
@@ -811,7 +818,8 @@
     "author": "Scott Buckley",
     "human_composed": true,
     "license": "CC-BY-4.0",
-    "sha256": "62dc76df43297262608c93bbfc69ac1a05379a182444d45ca8283fd2e18275b3",
+    "modifications": "Cycle 54 EQ/detail master.",
+    "sha256": "87a2dc3a14a7efe798f3545f72446bd05cda20a2790e3e34bd1e652d02071c19",
     "source": "https://www.scottbuckley.com.au/library/hour-of-the-witch/",
     "source_sha256": "bf0d82097af63ccf8d3660b0541de873810f23ee45d5c424b44e328a87625cbc",
     "title": "Hour Of The Witch"
@@ -832,7 +840,8 @@
     "author": "Scott Buckley",
     "human_composed": true,
     "license": "CC-BY-4.0",
-    "sha256": "ad07c3fb7dd2435cd95f1107377e1e3732f31b83be8d62d23480f14ab7fdc2fa",
+    "modifications": "Cycle 54 EQ/detail master.",
+    "sha256": "cd6f867dab29d1128ead0ec3f6898e31593eb9265151c8a5f3bc1c27d51e205e",
     "source": "https://www.scottbuckley.com.au/library/machina/",
     "source_sha256": "72f479c583fd1cb894584c51d4fb9b33200b098bd1b13195bd41d29586d9d344",
     "title": "Machina"
@@ -882,7 +891,8 @@
     "author": "Scott Buckley",
     "human_composed": true,
     "license": "CC-BY-4.0",
-    "sha256": "8769e1ba46257b4ab82d90145aae65af1af9ce730bbe04c088da3ed6f5f72567",
+    "modifications": "Cycle 54 EQ/detail master.",
+    "sha256": "d8872c30c417da5716e361f075e2068b885974dca3bc18ef576078ca76c24090",
     "source": "https://www.scottbuckley.com.au/library/the-encounter/",
     "source_sha256": "d105d6b984260e38be9ab8da8d5057bcb7bdcd889e40fff4fe7f396472d6e883",
     "title": "Monomyth - The Encounter"
@@ -1749,9 +1759,9 @@
     },
     "author": "40-cc0-water-splash-slime-sfx (CC0 archive)",
     "license": "CC0-1.0",
-    "modifications": "Re-hashed after C49/C50 mastering & de-essing.",
+    "modifications": "Re-hashed after C49/C50 mastering & de-essing. Cycle 54 EQ/detail master.",
     "pack": "cc0-foley-v1",
-    "sha256": "4e45c92c396090551a0e35d31ede36b02b01813668b3620055880c863bbcc8c9",
+    "sha256": "182f1c5ff2b8af0f91e9eae8d5f6ce703ede6b3e5035c5dac49251d11eeb3743",
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/40-cc0-water-splash-slime-sfx/splash_03.ogg",
     "source_sha256": "ae2cff9a47934ece590dda45ff18acf89c5c98cb5497ce71c50b3a315b225a94"
   },
@@ -2272,6 +2282,27 @@
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/80-CC0-creature-SFX/breath.ogg",
     "source_sha256": "d6ecfd092c261059701fe81581957ce6e67c1737978449bbd98ec6d4f30abb7f"
   },
+  "assets/audio/sfx/sfx_break_glass.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original, CC0-1.0 equivalent",
+    "modifications": "Cycle 54 original procedural foley, Mono Vorbis encoding.",
+    "sha256": "4634ff44036538811f340c6a9f302e277318f62b614309b750cb8753a2c7d459",
+    "source": "Cycle 54 procedural foley (assets/audio/LICENSES_REAL_AUDIO.md)"
+  },
+  "assets/audio/sfx/sfx_break_metal.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original, CC0-1.0 equivalent",
+    "modifications": "Cycle 54 original procedural foley, Mono Vorbis encoding.",
+    "sha256": "2155fa2666641c24eddf4d28c712354de4ad6051b894e2c42a74d58fc4590366",
+    "source": "Cycle 54 procedural foley (assets/audio/LICENSES_REAL_AUDIO.md)"
+  },
+  "assets/audio/sfx/sfx_break_wood.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original, CC0-1.0 equivalent",
+    "modifications": "Cycle 54 original procedural foley, Mono Vorbis encoding.",
+    "sha256": "ac3a9158c61549fa5f59352e7780c1e2e1d39bb924c15f38f4d5ef0875fbc0ea",
+    "source": "Cycle 54 procedural foley (assets/audio/LICENSES_REAL_AUDIO.md)"
+  },
   "assets/audio/sfx/sfx_click.ogg": {
     "accent": {
       "author": "Kenney",
@@ -2601,9 +2632,9 @@
     },
     "author": "Kenney",
     "license": "CC0-1.0",
-    "modifications": "Re-hashed after C49/C50 mastering & de-essing.",
+    "modifications": "Re-hashed after C49/C50 mastering & de-essing. Cycle 54 EQ/detail master.",
     "pack": "cc0-foley-v1",
-    "sha256": "33d53bdabd7932509e4c20fae29dfdb9ed7e3439abe440f97ae324d58d507f9a",
+    "sha256": "1f8aa5d84ed95a463abee163551154604ed536a46921678cb634b125b38e97bb",
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/switch2.ogg",
     "source_sha256": "aa8ad6e4745e87c84c24a0335e0e0f8629ccbbc474ccfd544fe07d7f3a1b2280"
   },
@@ -2684,22 +2715,6 @@
     "sha256": "1e16ddf96d9a14137ad36bae0645c780d7b195bfb61ffd58316a1c02894fdf06",
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_rpgaudio/Audio/bookClose.ogg",
     "source_sha256": "81e976532565f4372abd14e83d2684195fa548d0a28d345de221e56052454f32"
-  },
-  "assets/audio/sfx/ui_tab.ogg": {
-    "accent": {
-      "author": "Kenney",
-      "license": "CC0-1.0",
-      "pack": "cc0-foley-v1",
-      "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactMetal_light_000.ogg",
-      "source_sha256": "33b5e6e37c6e9d54e07bf5a89b12c76e879f40c1ea83cdd82714df1d6f9fec6d"
-    },
-    "author": "Kenney",
-    "license": "CC0-1.0",
-    "modifications": "Re-hashed after C49/C50 mastering & de-essing.",
-    "pack": "cc0-foley-v1",
-    "sha256": "825973c520ace731690f80dde0984b45d9b1cfeda1c00c57795e36e91e910d70",
-    "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_uiaudio/Audio/switch1.ogg",
-    "source_sha256": "efdd1d1e2904fb2d81259cd96bb80101caceae94be02baa4b5310714a6708b19"
   },
   "assets/audio/sfx/ui_xp_tick.ogg": {
     "accent": {

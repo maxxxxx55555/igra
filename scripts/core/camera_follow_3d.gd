@@ -201,7 +201,12 @@ func _tick_fps(delta: float) -> void:
 	var reduce_motion: bool = _calm()
 	var yaw: float = _target.rotation.y
 	_track_landing(delta)
-	var ground_speed: float = Vector2(_target.velocity.x, _target.velocity.z).length() if _was_grounded else 0.0
+	var ground_speed: float = 0.0
+	if _was_grounded:
+		if _target.has_method("view_stride"):
+			ground_speed = float((_target.call("view_stride") as Vector3).y) * 4.0
+		else:
+			ground_speed = Vector2(_target.velocity.x, _target.velocity.z).length()
 	var lean := 0.0
 	var side := 0.0
 	var roll := 0.0

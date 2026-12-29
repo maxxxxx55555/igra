@@ -215,7 +215,7 @@ func _select_channel(idx: int) -> void:
 	_reduce_motion = SettingsManager.get_setting("reduce_ui_motion", false)
 	_reader.scroll_vertical = 0
 	_refresh_receiver()
-	if MusicManager._audio_unlocked:
+	if MusicManager._audio_unlocked and is_instance_valid(AudioManager) and AudioManager.ensure_voice_slot():
 		_tuning.play()
 	set_process(true)
 	EventBus.voice_line.emit(_transcript_label.text)

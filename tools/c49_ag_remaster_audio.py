@@ -527,7 +527,6 @@ def main():
         "assets/audio/menu_canon/sfx_ui_brass_hover.ogg": ("hover", {"seed": 4914, "body_hz": 360.0}),
         "assets/audio/sfx/ui_xp_tick.ogg": ("hover", {"seed": 4915, "body_hz": 460.0}),
         "assets/audio/sfx/ui_hover.ogg": ("hover", {"seed": 4916, "body_hz": 380.0}),
-        "assets/audio/sfx/ui_tab.ogg": ("click", {"seed": 4917, "body_hz": 290.0, "decay_ms": 12.0}),
         "assets/audio/sfx/ui_back.ogg": ("click", {"seed": 4918, "body_hz": 175.0, "decay_ms": 20.0}),
         "assets/audio/sfx/ui_click.ogg": ("deharsh", {"cut": -4.0, "lp": 3200.0}),
         "assets/audio/ui/ui_menu_click.ogg": ("deharsh", {"cut": -3.5, "lp": 3400.0}),

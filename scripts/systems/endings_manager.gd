@@ -38,8 +38,17 @@ const _FULL_TRACK_PATH: Dictionary = {
 	"light": "res://assets/audio/ending_music/ending_light_full.ogg",
 	"dark": "res://assets/audio/ending_music/ending_dark_full.ogg",
 }
+# B-AUD-06: Follow opening stings for Hope/Survivor/Truth with sustained thematic beds on the same single deck.
+const _TAIL_BED_PATH: Dictionary = {
+	"hope": "res://assets/audio/music/scott_buckley_moonlight.ogg",
+	"survivor": "res://assets/audio/ending_music/ending_dark_full.ogg",
+	"truth": "res://assets/audio/ending_music/ending_light_full.ogg",
+}
 var _sting_player: AudioStreamPlayer
 var _score_rise: Tween
+var _pending_ending_audio: StringName = &""
+var _pending_tail_ending: StringName = &""
+var _pending_retry_sec: float = 0.0
 
 var _achieved_ending: StringName = ""
 var _ending_data: Dictionary = {}
@@ -49,6 +58,7 @@ func _ready() -> void:
 	if not is_instance_valid(_sting_player):
 		_sting_player = AudioStreamPlayer.new()
 		_sting_player.bus = "Music" if AudioServer.get_bus_index("Music") >= 0 else "Master"
+		_sting_player.finished.connect(_on_sting_finished)
 		add_child(_sting_player)
 	EventBus.game_state_changed.connect(_on_state_changed)
 	if not ending_reached.is_connected(_play_sting):
@@ -66,6 +76,27 @@ func _exit_tree() -> void:
 	if EventBus.game_state_changed.is_connected(_on_state_changed):
 		EventBus.game_state_changed.disconnect(_on_state_changed)
 
+# CMB-08: Voluntary Survivor evacuation after powering D11 (requires confirmation; never forces death!).
+func can_evacuate_as_survivor() -> bool:
+	var dm := get_node_or_null("/root/DistrictManager")
+	if dm == null:
+		return false
+	var total: int = dm.get_district_count() if dm.has_method("get_district_count") else 11
+	var full := 0
+	for i in range(total):
+		var did = dm.get_district_id(i) if dm.has_method("get_district_id") else StringName("district_" + str(i))
+		if dm.get_stage(did) >= 3:
+			full += 1
+	return dm.get_stage(&"power_station") >= 3 and full < total
+
+func evacuate_as_survivor(confirmed: bool = false) -> bool:
+	if not confirmed or not can_evacuate_as_survivor():
+		return false
+	_set_ending(&"survivor")
+	MusicManager.fade_for_ending(false)
+	ending_reached.emit(&"survivor")
+	return true
+
 func evaluate_victory_ending() -> void:
 	_evaluate_ending(false)
 
@@ -82,6 +113,9 @@ func evaluate_death_ending() -> void:
 func _on_state_changed(state: int) -> void:
 	if state in [GameManager.GameState.PLAYING, GameManager.GameState.MENU]:
 		_cancel_score_rise()
+		_pending_ending_audio = &""
+		_pending_tail_ending = &""
+		_pending_retry_sec = 0.0
 		_sting_player.stop()
 		_sting_player.stream = null
 		if _achieved_ending != &"":
@@ -196,11 +230,49 @@ func _cancel_score_rise() -> void:
 		_score_rise.kill()
 		_score_rise = null
 
+func _process(delta: float) -> void:
+	if _pending_ending_audio == &"":
+		return
+	_pending_retry_sec -= delta
+	if _pending_retry_sec > 0.0:
+		return
+	_pending_retry_sec = 0.25
+	if is_instance_valid(AudioManager) and AudioManager.ensure_voice_slot():
+		var id := _pending_ending_audio
+		_pending_ending_audio = &""
+		_play_sting(id)
+
+func _on_sting_finished() -> void:
+	if _pending_tail_ending == &"" or not is_instance_valid(_sting_player):
+		return
+	var tail_path: String = _TAIL_BED_PATH.get(String(_pending_tail_ending), "")
+	_pending_tail_ending = &""
+	if tail_path.is_empty() or not ResourceLoader.exists(tail_path):
+		return
+	if is_instance_valid(AudioManager) and not AudioManager.ensure_voice_slot():
+		return
+	var track: AudioStream = load(tail_path)
+	if track is AudioStreamOggVorbis:
+		(track as AudioStreamOggVorbis).loop = true
+	_sting_player.stream = track
+	_sting_player.volume_db = -18.0
+	_sting_player.play()
+	_cancel_score_rise()
+	_score_rise = create_tween().set_ignore_time_scale(true)
+	_score_rise.tween_property(_sting_player, "volume_db", -2.5, 2.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
 func _play_sting(ending_id: StringName) -> void:
 	_cancel_score_rise()
+	_pending_ending_audio = &""
+	_pending_tail_ending = &""
 	_sting_player.volume_db = 0.0
 	_sting_player.stop()
 	_sting_player.stream = null
+	if is_instance_valid(AudioManager) and not AudioManager.ensure_voice_slot():
+		# A03: Never spawn a 25th voice or evict protected warnings; defer until a slot frees.
+		_pending_ending_audio = ending_id
+		_pending_retry_sec = 0.25
+		return
 	var full_path: String = _FULL_TRACK_PATH.get(String(ending_id), "")
 	if full_path != "" and ResourceLoader.exists(full_path):
 		var track: AudioStream = load(full_path)
@@ -216,5 +288,7 @@ func _play_sting(ending_id: StringName) -> void:
 	var path: String = _STING_PATH.get(String(ending_id), "")
 	if path == "" or not ResourceLoader.exists(path):
 		return
+	if _TAIL_BED_PATH.has(String(ending_id)):
+		_pending_tail_ending = ending_id
 	_sting_player.stream = load(path)
 	_sting_player.play()

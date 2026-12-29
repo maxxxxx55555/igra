@@ -128,14 +128,21 @@ func _update_detail_bed(id: StringName) -> void:
 	if _load_next_detail(_detail_player):
 		_sync_detail_bed()
 
-func _load_next_detail(deck: AudioStreamPlayer) -> bool:
+func _load_next_detail(deck: AudioStreamPlayer, prefer_powered: bool = false) -> bool:
 	var beds: Dictionary = DETAIL_BEDS.get(_detail_district, {})
 	if beds.is_empty():
 		return false
 	var powered := PowerGrid.get_stage(_detail_district) > 0
 	var eligible: Array = []
 	for k in beds.keys():
-		if powered or String(k) not in _POWERED_DETAILS:
+		var is_pow := String(k) in _POWERED_DETAILS
+		if prefer_powered and powered:
+			if is_pow:
+				eligible.append(k)
+		elif powered or not is_pow:
+			eligible.append(k)
+	if eligible.is_empty() and prefer_powered and powered:
+		for k in beds.keys():
 			eligible.append(k)
 	if eligible.is_empty():
 		return false
@@ -235,6 +242,26 @@ func _on_setting(key: String, _value: Variant) -> void:
 func _on_power(id: StringName, stage: int) -> void:
 	if id == _district_id:
 		_target_air(stage, WeatherSystem.rain_strength())
+		# B-AUD-04: Rebuild operational detail bed synchronously when power stage changes.
+		if id == _detail_district:
+			var powered := stage > 0
+			_detail_bag.clear()
+			var current_powered := String(_last_detail) in _POWERED_DETAILS
+			if (not powered and current_powered) or (powered and not _detail_player.playing):
+				for deck: AudioStreamPlayer in [_detail_player, _detail_tail]:
+					deck.stop()
+					deck.stream = null
+				_detail_started = false
+				if _load_next_detail(_detail_player):
+					_sync_detail_bed()
+			elif powered and not current_powered:
+				# Switch smoothly to a newly unlocked powered operational detail on live power-up.
+				for deck: AudioStreamPlayer in [_detail_player, _detail_tail]:
+					deck.stop()
+					deck.stream = null
+				_detail_started = false
+				if _load_next_detail(_detail_player, true):
+					_sync_detail_bed()
 
 
 func _target_air(stage: int, rain: float) -> void:

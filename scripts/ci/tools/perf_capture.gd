@@ -80,14 +80,17 @@ func _run() -> void:
 	if last.is_empty() or not is_inside_tree():
 		return
 	var resolution := get_window().size
-	var src_sha := OS.get_environment("TLS_BUILD_SHA").strip_edges().to_lower()
-	if src_sha.is_empty() and FileAccess.file_exists("res://data/build_provenance.json"):
+	# A07: Strictly prefer immutable embedded res://data/build_provenance.json over shell env!
+	var src_sha := ""
+	if FileAccess.file_exists("res://data/build_provenance.json"):
 		var pf := FileAccess.open("res://data/build_provenance.json", FileAccess.READ)
 		if pf != null:
 			var pd: Variant = JSON.parse_string(pf.get_as_text())
 			pf.close()
 			if pd is Dictionary:
-				src_sha = String(pd.get("source_commit", "")).to_lower()
+				src_sha = String(pd.get("source_commit", "")).strip_edges().to_lower()
+	if src_sha.is_empty():
+		src_sha = OS.get_environment("TLS_BUILD_SHA").strip_edges().to_lower()
 	var capture := {
 		"schema": 1,
 		"source_commit": src_sha,
@@ -131,6 +134,7 @@ func _in_game(district: StringName) -> bool:
 	var world := current.get_node_or_null("WorldRuntime")
 	return (world != null and StringName(world.call("current_district")) == district
 		and not bool(world.get("_loading"))
+		and not UIManager.is_boot_curtain_active()
 		and get_tree().get_first_node_in_group("player") != null)
 
 func _sample(district: StringName, stress_mode: bool = false) -> Dictionary:
@@ -141,11 +145,30 @@ func _sample(district: StringName, stress_mode: bool = false) -> Dictionary:
 	if not is_inside_tree():
 		return {}
 	var player := get_tree().get_first_node_in_group("player") as CharacterBody3D
+	var start_xz := Vector2(player.global_position.x, player.global_position.z) if player != null else Vector2.ZERO
+	var max_disp_m := 0.0
 	if stress_mode and player != null:
 		WeatherSystem.current = WeatherSystem.Weather.STORM
 		WeatherSystem._emit()
 		if "flashlight_enabled" in player and not bool(player.flashlight_enabled) and player.has_method("toggle_flashlight"):
 			player.call("toggle_flashlight")
+		# Pick longest unobstructed cardinal avenue from spawn so held-input traversal covers >= 25 m.
+		var sp := player.get_world_3d().direct_space_state
+		var best_dir := Vector3(0.0, 0.0, -1.0)
+		var best_clear := -1.0
+		var origin := player.global_position + Vector3(0.0, 1.0, 0.0)
+		for cand_dir: Vector3 in [Vector3(0.0, 0.0, -1.0), Vector3(0.0, 0.0, 1.0), Vector3(-1.0, 0.0, 0.0), Vector3(1.0, 0.0, 0.0)]:
+			var rq := PhysicsRayQueryParameters3D.create(origin, origin + cand_dir * 45.0, 1, [player.get_rid()])
+			var hit := sp.intersect_ray(rq)
+			var clear_m := origin.distance_to(hit["position"]) if not hit.is_empty() else 45.0
+			if clear_m > best_clear:
+				best_clear = clear_m
+				best_dir = cand_dir
+		if district == START and best_clear < 30.0:
+			player.global_position = Vector3(-8.0, maxf(player.global_position.y, 0.9), 20.0)
+			best_dir = Vector3(0.0, 0.0, -1.0)
+		player.rotation.y = atan2(-best_dir.x, -best_dir.z)
+		start_xz = Vector2(player.global_position.x, player.global_position.z)
 	var durations := PackedFloat64Array()
 	var peak_draws := 0
 	var peak_lights := 0
@@ -153,14 +176,31 @@ func _sample(district: StringName, stress_mode: bool = false) -> Dictionary:
 	var peak_voices := 0
 	var started := Time.get_ticks_usec()
 	var prior := started
-	for frame in FRAME_COUNT:
+	var stress_frames := FRAME_COUNT * 3 if stress_mode else FRAME_COUNT
+	for frame in stress_frames:
 		if stress_mode and is_instance_valid(player):
-			var phase := float(frame) / float(FRAME_COUNT) * TAU * 2.0
-			player.rotation.y += 0.015 * sin(phase)
-			player.velocity.x = sin(phase) * 3.2
-			player.velocity.z = cos(phase) * 3.2
-			if frame % 45 == 10 and player.has_method("trigger_melee"):
+			# C-PERF-02: Drive real InputService multi-street traversal (>= 25 m net horizontal displacement).
+			InputService.set_joy_active(true)
+			InputService.set_joy_move_dir(Vector2(0.0, -1.0), 1.0)
+			if frame == 0:
+				InputService.set_joy_run_held(true)
+				Input.action_press("run")
+			if frame == 30 and player.has_method("_handle_dodge"):
+				InputService.request_dodge(Vector2(0.0, -1.0))
+			if frame == 60:
+				InputService.set_joy_move_dir(Vector2(0.0, -1.0), 1.0)
+			if frame == 90 and player.has_method("trigger_melee"):
 				player.call("trigger_melee")
+			if frame == 120:
+				InputService.request_attack()
+			if frame == 150:
+				Input.action_press("stealth")
+			elif frame == 180:
+				Input.action_release("stealth")
+				InputService.set_joy_run_held(true)
+				Input.action_press("run")
+			var cur_xz := Vector2(player.global_position.x, player.global_position.z)
+			max_disp_m = maxf(max_disp_m, cur_xz.distance_to(start_xz))
 		await get_tree().process_frame
 		var now := Time.get_ticks_usec()
 		durations.append(float(now - prior) / 1000.0)
@@ -178,16 +218,25 @@ func _sample(district: StringName, stress_mode: bool = false) -> Dictionary:
 		peak_lights = maxi(peak_lights, _active_lights())
 		peak_vram = maxi(peak_vram, bytes)
 		peak_voices = maxi(peak_voices, _active_voices())
+	if stress_mode:
+		InputService.set_joy_run_held(false)
+		InputService.set_joy_move_dir(Vector2.ZERO, 0.0)
+		InputService.set_joy_active(false)
+		Input.action_release("run")
+		Input.action_release("stealth")
 	durations.sort()
+	var net_disp_m := Vector2(player.global_position.x, player.global_position.z).distance_to(start_xz) if (stress_mode and is_inside_tree() and is_instance_valid(player)) else 0.0
 	return {
-		"samples": FRAME_COUNT,
+		"samples": stress_frames,
 		"mode": "route_stress" if stress_mode else "static",
+		"net_displacement_m": snappedf(net_disp_m, 0.01),
+		"max_displacement_m": snappedf(max_disp_m, 0.01),
 		"graphics_tier": SettingsManager.get_setting("graphics_tier"),
 		"shadows": SettingsManager.get_setting("shadows"),
 		"effects": SettingsManager.get_setting("effects"),
 		"fog_cards": _fog_cards(),
-		"fps": float(FRAME_COUNT) * 1000000.0 / float(prior - started),
-		"p95_ms": durations[ceili(0.95 * FRAME_COUNT) - 1],
+		"fps": float(stress_frames) * 1000000.0 / float(prior - started),
+		"p95_ms": durations[ceili(0.95 * stress_frames) - 1],
 		"draw_calls": peak_draws,
 		"lights": peak_lights,
 		"vram_mb": float(peak_vram) / MIB,

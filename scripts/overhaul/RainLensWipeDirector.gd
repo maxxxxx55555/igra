@@ -125,14 +125,8 @@ func start_wipe() -> bool:
 		return false
 	_wiping = true
 	_wipe_t = 0.0
-	if _sfx_wipe != null:
-		var p := AudioStreamPlayer.new()
-		p.stream = _sfx_wipe
-		p.volume_db = -3.0
-		p.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
-		add_child(p)
-		p.finished.connect(p.queue_free)
-		p.play()
+	if _sfx_wipe != null and is_instance_valid(AudioManager):
+		AudioManager.play_sfx(_sfx_wipe, -3.0, &"SFX")
 	var hands := get_tree().root.find_child("FirstPersonHandsRig", true, false)
 	if not _still and hands != null and hands.has_method("trigger_rag_wipe"):
 		hands.call("trigger_rag_wipe", WIPE_DURATION_SEC)

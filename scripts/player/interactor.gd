@@ -1,5 +1,7 @@
 extends Node
 class_name Interactor
+signal target_changed(target: Node, prompt_key: String)
+signal interaction_succeeded(target: Node, action: StringName)
 ## Наведение на объекты и клавиша «Взаимодействовать».
 ##
 ## Это самый крупный из недостающих кусков игры. В проекте есть готовые
@@ -291,17 +293,26 @@ func _on_interact_requested() -> void:
 func _invoke(node: Node) -> void:
 	if node is ItemPickup3D:
 		# Share the overlap transaction, including capacity and save tracking.
+		var before_free := node.is_queued_for_deletion()
+		var before_inside := node.is_inside_tree()
+		var before_count := InventoryManager.slots.size()
 		node._on_body_entered(_player)
+		var took: bool = (not before_free and node.is_queued_for_deletion()) or (before_inside and not node.is_inside_tree()) or not bool(node.get("visible")) or InventoryManager.slots.size() != before_count
+		if took:
+			interaction_succeeded.emit(node, &"pickup")
 		return
 	if not node.has_method("interact"):
 		return
 	var target_name := String(node.name)
 	var arg_count := _interact_arg_count(node)
+	var ret: Variant = null
 	if arg_count >= 1:
-		node.call("interact", _player)
+		ret = node.call("interact", _player)
 	else:
-		node.call("interact")
-	EventBus.interaction_done.emit(target_name)
+		ret = node.call("interact")
+	if not (ret is bool and ret == false):
+		EventBus.interaction_done.emit(target_name)
+		interaction_succeeded.emit(node, &"interact")
 
 func _interact_arg_count(node: Node) -> int:
 	for m in node.get_method_list():

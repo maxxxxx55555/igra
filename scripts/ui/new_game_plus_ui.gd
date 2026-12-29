@@ -76,17 +76,21 @@ func _ready() -> void:
 ## The canvas is never smaller than 1280x720. A small phone shrinks it, so the sheet grows by the same amount.
 func _fit() -> void:
 	var unit := preload("res://scripts/ui/terminal_layout.gd").sheet_scale(get_viewport())
+	var vp := get_viewport_rect().size
+	var inset := UiScale.insets(vp)
+	var top_pad := maxf(14.0, inset.y + 6.0)
+	var bottom_pad := maxf(14.0, inset.w + 10.0)
 	var scroll := $Scroll as ScrollContainer
 	scroll.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	scroll.scale = Vector2.ONE * unit
-	scroll.position = Vector2(0.0, 16.0)
-	scroll.size = (get_viewport_rect().size - Vector2(0.0, 32.0)) / unit
+	scroll.position = Vector2(0.0, top_pad)
+	scroll.size = Vector2(vp.x, maxf(120.0, vp.y - top_pad - bottom_pad)) / unit
 	# On a low screen both actions share one row and the frame draws in, so the way back needs no scrolling.
 	var low := scroll.size.y <= 440.0
 	for action: Button in [activate_button, back_button]:
 		action.custom_minimum_size = Vector2(270 if low else 320, 52)
 	_steel.content_margin_top = 10.0 if low else 24.0
-	_steel.content_margin_bottom = _steel.content_margin_top
+	_steel.content_margin_bottom = maxf(14.0, _steel.content_margin_top)
 	multiplier_label.add_theme_constant_override("line_spacing", 0 if low else 4)
 
 

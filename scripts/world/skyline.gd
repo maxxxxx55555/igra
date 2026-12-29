@@ -585,10 +585,7 @@ func _add_multimesh(node_name: String, mesh: Mesh, xforms: Array[Transform3D], t
 		var fabric: Array = FABRIC.get(_district_id, FABRIC[&"residential"])
 		var path := WALL_DIR + String(fabric[0])
 		_facade_mat.set_shader_parameter("masonry_albedo", load(path + "_albedo.webp"))
-		# PERF-P2-06: Only load/bind facade normal & roughness when detail tier >= 1 (mobile_fast skips them on Low).
-		if int(SettingsManager.get_setting("graphics_tier", 2)) >= 1:
-			_facade_mat.set_shader_parameter("masonry_normal", load(path + "_normal.webp"))
-			_facade_mat.set_shader_parameter("masonry_roughness", load(path + "_rough.webp"))
+		_facade_mat.set_meta(&"pbr_base", path)
 		_facade_mat.set_shader_parameter("masonry_repeat", float(fabric[1]))
 		_facade_mat.set_shader_parameter("panel_joint", float(fabric[2]))
 		_facade_mat.set_shader_parameter("limewash", float(fabric[3]))
@@ -683,12 +680,30 @@ func _add_box(body: StaticBody3D, size: Vector3, at: Vector3, surface: StringNam
 	shape.set_meta(&"surface", surface)
 	body.add_child(shape)
 
+func _bind_facade_pbr(tier: int) -> void:
+	if _facade_mat == null or not _facade_mat.has_meta(&"pbr_base"):
+		return
+	var path := String(_facade_mat.get_meta(&"pbr_base"))
+	var mobile_fast_on: bool = tier <= 1
+	var want_maps := (tier >= 2) if mobile_fast_on else (tier >= 1)
+	if want_maps:
+		if _facade_mat.get_shader_parameter(&"masonry_normal") == null:
+			_facade_mat.set_shader_parameter(&"masonry_normal", load(path + "_normal.webp"))
+		if _facade_mat.get_shader_parameter(&"masonry_roughness") == null:
+			_facade_mat.set_shader_parameter(&"masonry_roughness", load(path + "_rough.webp"))
+	else:
+		if _facade_mat.get_shader_parameter(&"masonry_normal") != null:
+			_facade_mat.set_shader_parameter(&"masonry_normal", null)
+		if _facade_mat.get_shader_parameter(&"masonry_roughness") != null:
+			_facade_mat.set_shader_parameter(&"masonry_roughness", null)
+
 func _set_detail(key: String = "graphics_tier", _value: Variant = null) -> void:
 	if key != "graphics_tier":
 		return
 	var detail := float(clampi(int(SettingsManager.get_setting("graphics_tier", 2)), 0, 2))
 	if _facade_mat != null:
 		_facade_mat.set_shader_parameter("detail", detail)
+		_bind_facade_pbr(int(detail))
 	if _ground_mat != null:
 		_ground_mat.set_shader_parameter("detail", minf(detail, 1.0))  # the earth between the streets has no cracks or damp, and it fills a third of the screen
 	if _window_mat != null:

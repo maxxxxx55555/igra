@@ -16,7 +16,7 @@ const MESSAGES := {
 	"HUD_HINT_HP_TOUCH": ["Tap the medkit to heal.", "Нажми на аптечку."],
 	"INV_HINTS_TOUCH": ["Tap an item, then choose an action.", "Нажми на предмет и выбери действие."],
 	"ITEM_BATTERY_L2": ["Battery II", "Батарейка II"],
-	"SKILL_HEALTH_REGEN_DESC": ["Emergency reserve cap +2.5% HP/rank (0.45 HP/s after 20 s out of combat)", "Запас восстановления +2,5% ОЗ/ранг (0,45 ОЗ/с спустя 20 с вне боя)"],
+	"SKILL_HEALTH_REGEN_DESC": ["After 25 s out of combat, recover 0.18 HP/s up to 22% of max HP (+1.5% per rank, capped at 25%).", "Через 25 с вне боя ты восстанавливаешь 0,18 ОЗ/с до 22% от максимума (+1,5% за ранг, предел 25%)."],
 	"SKILL_LOW_PROFILE_DESC": ["Sneak with the light off. Enemy sight range −10%.", "Крадись без фонарика. Дальность обзора врагов −10%."],
 	"DEATH_TITLE": ["You died", "Ты погиб"],
 	"DEATH_BY": ["The light went out", "Свет погас"],

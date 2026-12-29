@@ -17,9 +17,16 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 MUSIC = ROOT / "assets" / "audio" / "music"
 DOC = ROOT / "docs" / "AUDIO_COVERAGE.md"
 SEAM_MAX = 0.037
+PEAK_MAX_DB = -1.5
 LUFS_TOLERANCE = mp.LUFS_TOLERANCE
 STING_MAX_S = 8.0
 LOOP_MIN_S = {"menu": 90.0, "other": 60.0}
+ROLE_MIN_S = {"hymn": 70.0, "menu_loop": 35.0, "district_bed": 20.0, "ending_loop": 20.0}
+# House loudness law per role: (center LUFS, tolerance LU). Full-track music stays tight at -18.6 +/- LUFS_TOLERANCE.
+ROLE_LUFS = {
+    "district_bed": (-19.2, 1.0),
+    "default": (-18.6, LUFS_TOLERANCE),
+}
 # context -> (BPM low, BPM high) of the matrix row, or None where the row has no tempo
 TEMPO = {"menu": (60.0, 70.0), "tension": (70.0, 85.0), "combat": (90.0, 110.0)}
 MIN_STRENGTH = 0.15
@@ -28,18 +35,20 @@ MIN_STRENGTH = 0.15
 def context(name):
     path = pathlib.Path(name)
     if path.parent.name == "ending_music":
-        return "ending"
+        return "ending_loop"
     if path.parent.parts[-2:] == ("ambience", "districts"):
-        return "ambience"
+        return "district_bed"
     name = path.stem
     if name.startswith("cue_"):
         return "cue"  # the wow cues of the music manager: played once at an event, the matrix has no row for their length
     if name.endswith("_sting"):
         return "sting"
-    if name == "scott_buckley_hymn":
+    if name == "music_menu_dark":
         return "menu"
+    if name == "scott_buckley_hymn":
+        return "hymn"
     if name == "mus_nocturnal_lantern_loop":
-        return "menu_layer"
+        return "menu_loop"
     if name == "music_tension":
         return "tension"
     if name in ("music_combat", "music_battle"):
@@ -89,20 +98,33 @@ def colour(audio):
     return float((np.fft.rfftfreq(2048, 1.0 / mp.SR) * mag).sum() / (mag.sum() + 1e-12))
 
 
-def judge(ctx, seconds, step, bpm, lufs, target_lufs):
-    """(verdict, [reasons]) of one track against its matrix row."""
+def judge(ctx, seconds, step, bpm, lufs, target_lufs, peak=None):
+    """(verdict, [reasons]) of one track against its matrix row or dedicated bed/ending/menu role."""
     reasons, replace = [], False
+    if peak is not None and peak > PEAK_MAX_DB:
+        reasons.append("true peak %.1f dBTP (at most %.1f)" % (peak, PEAK_MAX_DB))
     if ctx == "sting":
         if seconds > STING_MAX_S:
             reasons.append("a sting of %.1f s (at most %.0f)" % (seconds, STING_MAX_S))
+    elif ctx in ROLE_MIN_S:
+        floor = ROLE_MIN_S[ctx]
+        if seconds < floor:
+            reasons.append("%s loop of %.0f s (at least %.0f)" % (ctx, seconds, floor))
+        if step > SEAM_MAX:
+            reasons.append("seam step %.3f (at most %.3f)" % (step, SEAM_MAX))
     elif ctx != "cue":
         floor = LOOP_MIN_S["menu" if ctx == "menu" else "other"]
         if seconds < floor and ctx not in ("victory", "boss"):
             reasons.append("loop of %.0f s (at least %.0f)" % (seconds, floor))
         if step > SEAM_MAX:
             reasons.append("seam step %.3f (at most %.3f)" % (step, SEAM_MAX))
-    if target_lufs is not None and abs(lufs - target_lufs) > LUFS_TOLERANCE:
-        reasons.append("%.1f LUFS, the table says %.1f" % (lufs, target_lufs))
+    if target_lufs is not None:
+        if abs(lufs - target_lufs) > LUFS_TOLERANCE:
+            reasons.append("%.1f LUFS, the table says %.1f" % (lufs, target_lufs))
+    elif ctx != "cue" and ctx != "sting":
+        center, tol = ROLE_LUFS.get(ctx, ROLE_LUFS["default"])
+        if abs(lufs - center) > tol:
+            reasons.append("%.1f LUFS, role %s expects %.1f +/- %.1f" % (lufs, ctx, center, tol))
     if ctx in TEMPO and bpm is not None:
         low, high = TEMPO[ctx]
         # a pulse is read at the beat or at half or double of it: the variant nearest to the row is the one that counts
@@ -140,7 +162,7 @@ def audit():
         bpm, strength = pulse(audio)
         step = abs(float(audio[0]) - float(audio[-1]))
         ctx = context(path)
-        verdict, reasons = judge(ctx, seconds, step, bpm, lufs, targets.get(path.stem))
+        verdict, reasons = judge(ctx, seconds, step, bpm, lufs, targets.get(path.stem), peak=peak)
         rows.append((path.stem, ctx, seconds, step, lufs, bpm, strength, colour(audio), verdict, reasons))
     boss = {r[0]: r[5] for r in rows if r[1] == "boss" and r[5]}
     if len(boss) >= 2 and max(boss.values()) > 1.5 * min(boss.values()):
@@ -164,13 +186,25 @@ def demo():
     assert bpm is not None and abs(bpm - 120.0) < 4.0, (bpm, strength)
     noise = np.random.default_rng(3).normal(0, 0.05, sr * 40).astype(np.float32)
     assert pulse(noise)[0] is None, "a drone has no pulse"
-    assert judge("combat", 90.0, 0.0, 40.0, -16.0, -16.0)[0] == "REPLACE", "a combat bed at 40 BPM (80 doubled) is further than 8 % off its row"
-    assert judge("combat", 90.0, 0.0, 50.0, -16.0, -16.0)[0] == "KEEP", "a pulse read at half of a combat tempo is in its row"
-    assert judge("tension", 90.0, 0.0, 66.0, -16.0, None)[0] == "RE-EDIT", "a tempo within 8 % is a stretch"
-    assert judge("district", 30.0, 0.0, None, -16.0, None)[0] == "RE-EDIT", "a loop under 60 s"
-    assert judge("sting", 9.5, 0.0, None, -16.0, None)[0] == "RE-EDIT", "a sting over 8 s"
-    assert judge("district", 90.0, 0.0, None, -16.0, None)[0] == "KEEP"
+    assert judge("combat", 90.0, 0.0, 40.0, -18.5, -18.5)[0] == "REPLACE", "a combat bed at 40 BPM (80 doubled) is further than 8 % off its row"
+    assert judge("combat", 90.0, 0.0, 50.0, -18.5, -18.5)[0] == "KEEP", "a pulse read at half of a combat tempo is in its row"
+    assert judge("tension", 90.0, 0.0, 66.0, -18.5, None)[0] == "RE-EDIT", "a tempo within 8 % is a stretch"
+    assert judge("district", 30.0, 0.0, None, -18.5, None)[0] == "RE-EDIT", "a loop under 60 s"
+    assert judge("sting", 9.5, 0.0, None, -18.5, None)[0] == "RE-EDIT", "a sting over 8 s"
+    assert judge("district", 90.0, 0.0, None, -18.5, None)[0] == "KEEP"
+    assert judge("district_bed", 21.0, 0.01, None, -19.5, None, peak=-2.0)[0] == "KEEP"
+    assert judge("district_bed", 18.0, 0.01, None, -19.5, None, peak=-2.0)[0] == "RE-EDIT"
+    assert judge("ending_loop", 23.0, 0.01, None, -18.5, None, peak=-2.0)[0] == "KEEP"
+    assert judge("menu_loop", 35.9, 0.01, None, -18.8, None, peak=-2.0)[0] == "KEEP"
+    assert judge("hymn", 76.0, 0.004, 83.0, -18.5, None, peak=-1.8)[0] == "KEEP"
+    assert judge("hymn", 65.0, 0.004, 83.0, -18.5, None, peak=-1.8)[0] == "RE-EDIT"
+    assert judge("district_bed", 21.0, 0.01, None, -19.0, None, peak=-1.0)[0] == "RE-EDIT", "true peak above -1.5 dBTP"
     assert context("cue_death") == "cue" and context("ending_hope_sting") == "sting" and context("music_boss_dark_p2") == "boss" and context("suburbs") == "district"
+    assert context("assets/audio/ambience/districts/suburbs_dark.ogg") == "district_bed"
+    assert context("assets/audio/ending_music/ending_light_full.ogg") == "ending_loop"
+    assert context("assets/audio/menu_canon/mus_nocturnal_lantern_loop.ogg") == "menu_loop"
+    assert context("assets/audio/music/scott_buckley_hymn.ogg") == "hymn"
+    assert context("music_menu_dark") == "menu"
     assert judge("cue", 120.0, 0.5, None, -16.0, None)[0] == "KEEP", "a cue has no length row and no seam"
     print("music_audit demo OK (a 120 BPM click train reads 120, noise has no pulse, the verdict rules hold)")
 

@@ -106,13 +106,36 @@ void fragment() {
 	float u = v_course.x;
 	float y = v_course.y;
 	vec2 tuv = v_tex;
-	// Cycle 53 Technique #2: Mobile-safe height-parallax mortar depth on High (grazing clamped, 0 extra textures).
+	// Cycle 54 Technique #2: 4 bounded wall-tangent height-parallax reads on High/Ultra, fading 18..26 m (0 extra reads on mobile_fast).
+	// Compute screen-space derivatives unconditionally for GLES 3.2 portability.
+	vec3 p_dp1 = dFdx(VERTEX);
+	vec3 p_dp2 = dFdy(VERTEX);
+	vec2 p_duv1 = dFdx(v_tex);
+	vec2 p_duv2 = dFdy(v_tex);
 	if (!mobile_fast && detail > 1.5 && v_skin < 1.5) {
-		float h0 = 1.0 - dot(textureLod(masonry_albedo, tuv, 0.0).rgb, vec3(0.25, 0.60, 0.15));
-		vec2 p_off = clamp(VIEW.xy / max(abs(VIEW.z), 0.35), vec2(-1.2), vec2(1.2)) * 0.014 * (1.0 - smoothstep(10.0, 26.0, -VERTEX.z));
-		tuv -= p_off * h0;
-		float h1 = 1.0 - dot(textureLod(masonry_albedo, tuv, 0.0).rgb, vec3(0.25, 0.60, 0.15));
-		tuv -= p_off * (h1 - h0) * 0.5;
+		float fade_p = 1.0 - smoothstep(18.0, 26.0, -VERTEX.z);
+		if (fade_p > 0.01) {
+			vec3 nrm = normalize(NORMAL);
+			vec3 dp2p = cross(p_dp2, nrm);
+			vec3 dp1p = cross(nrm, p_dp1);
+			vec3 tan_v = dp2p * p_duv1.x + dp1p * p_duv2.x;
+			vec3 bit_v = dp2p * p_duv1.y + dp1p * p_duv2.y;
+			float inv_max = inversesqrt(max(max(dot(tan_v, tan_v), dot(bit_v, bit_v)), 1e-8));
+			vec3 vdir = normalize(VIEW);
+			vec2 view_ts = vec2(dot(vdir, tan_v * inv_max), dot(vdir, bit_v * inv_max));
+			vec2 step_uv = clamp(view_ts / max(abs(dot(vdir, nrm)), 0.35), vec2(-1.0), vec2(1.0)) * (0.018 * fade_p / 4.0);
+			float layer_h = 0.0;
+			vec2 cur_uv = tuv;
+			float cur_h = 1.0 - dot(textureLod(masonry_albedo, cur_uv, 0.5).rgb, vec3(0.25, 0.60, 0.15));
+			for (int s = 0; s < 3; s++) {
+				if (layer_h < cur_h) {
+					cur_uv -= step_uv;
+					cur_h = 1.0 - dot(textureLod(masonry_albedo, cur_uv, 0.5).rgb, vec3(0.25, 0.60, 0.15));
+					layer_h += 0.33;
+				}
+			}
+			tuv = cur_uv;
+		}
 	}
 	// Far away the courses of a wall are finer than the eye: they melt into its tone and do not draw a net over the block.
 	vec3 grain = texture(masonry_albedo, tuv, 2.4 * smoothstep(12.0, 42.0, -VERTEX.z)).rgb;

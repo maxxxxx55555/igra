@@ -307,8 +307,24 @@ func _ready() -> void:
 		_telegraph = load("res://scripts/enemies/monster_telegraph.gd").new()
 		_telegraph.name = "MonsterTelegraph"
 		add_child(_telegraph)
-	if monster_id == &"hound":
-		_telegraph.warn_sfx_path = "res://assets/audio/sfx/mon_hound_attack.ogg"
+	# B-AUD-08: Distinct species-specific critical attack vocal bank across all 12 monsters (>= 400 ms cue).
+	const WARN_SFX_BY_ID := {
+		&"rotter": "res://assets/audio/sfx/mon_rotter_attack.ogg",
+		&"crawler": "res://assets/audio/sfx/monster_crawler_scrape.ogg",
+		&"hunter": "res://assets/audio/sfx/mon_hunter_roar.ogg",
+		&"hound": "res://assets/audio/sfx/mon_hound_attack.ogg",
+		&"watcher": "res://assets/audio/sfx/mon_watcher_scream.ogg",
+		&"sharpshooter": "res://assets/audio/sfx/mon_sniper_attack.ogg",
+		&"destroyer": "res://assets/audio/sfx/monster_destroyer_hum.ogg",
+		&"brute": "res://assets/audio/sfx/mon_brute_attack.ogg",
+		&"burner": "res://assets/audio/sfx/mon_burner_attack.ogg",
+		&"shadow": "res://assets/audio/sfx/monster_shadow_click.ogg",
+		&"tvar": "res://assets/audio/sfx/mon_tvar_attack.ogg",
+		&"boss": "res://assets/audio/sfx/mon_brute_attack.ogg",
+	}
+	var w_path: String = String(WARN_SFX_BY_ID.get(monster_id, ""))
+	if not w_path.is_empty() and ResourceLoader.exists(w_path):
+		_telegraph.warn_sfx_path = w_path
 	_build_visual()
 	child_entered_tree.connect(HorrorTension.on_monster_child_entered)
 
@@ -638,6 +654,8 @@ func _update_light_exposure(delta: float) -> void:
 		if was_lit:
 			_handle_light_reaction(delta)
 		_seen_in_beam = false
+		if _rig != null and _rig.has_method("sync_blackout_now"):
+			_rig.sync_blackout_now(true)
 		_set_eye_glint(_eyes_catch_lamps(p))
 		return
 	# the beam must reach the monster, point at it (its cone) and not be shaded by a wall; the bots aim by yaw since rc14
@@ -701,6 +719,9 @@ func has_attack_warning() -> bool:
 ## marker all ask it, so none of them reveals what the dark or a wall hides (the owner's rules of 2026-11-05).
 var _perc_tick: int = -1
 var _perc_key_cam: Vector3 = Vector3.INF
+var _perc_key_basis: Basis = Basis.IDENTITY
+var _perc_key_fov: float = -1.0
+var _perc_key_target: Vector3 = Vector3.INF
 var _perc_key_lit: bool = false
 var _perc_key_lights: int = -1
 var _perc_cached: bool = false
@@ -714,6 +735,10 @@ func is_perceptible() -> bool:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return false
+	# C-PERF-01: Cheap frustum check ALWAYS runs outside cache (fixes 1-tick stale result on 180 deg same-tick turn!).
+	var chest := global_position + Vector3(0.0, 1.0, 0.0)
+	if not cam.is_position_in_frustum(chest):
+		return false
 	# A toggle and a hit can arrive between two lighting updates.
 	var in_beam := _seen_in_beam
 	if in_beam and is_instance_valid(_beam_light):
@@ -723,19 +748,19 @@ func is_perceptible() -> bool:
 	for l in lights_here:
 		light_sig = light_sig * 31 + l.get_instance_id()
 	var tick := Engine.get_physics_frames()
-	if tick == _perc_tick and in_beam == _perc_key_lit and light_sig == _perc_key_lights and cam.global_position.is_equal_approx(_perc_key_cam):
+	var cam_basis := cam.global_basis
+	if (tick == _perc_tick and in_beam == _perc_key_lit and light_sig == _perc_key_lights
+		and cam.global_position.is_equal_approx(_perc_key_cam)
+		and cam_basis.is_equal_approx(_perc_key_basis)
+		and is_equal_approx(cam.fov, _perc_key_fov)
+		and global_position.is_equal_approx(_perc_key_target)):
 		return _perc_cached
-	var chest := global_position + Vector3(0.0, 1.0, 0.0)
-	if not cam.is_position_in_frustum(chest):
-		_perc_tick = tick
-		_perc_key_cam = cam.global_position
-		_perc_key_lit = in_beam
-		_perc_key_lights = light_sig
-		_perc_cached = false
-		return false
 	if not in_beam and not _lit_pool_reaches(chest):
 		_perc_tick = tick
 		_perc_key_cam = cam.global_position
+		_perc_key_basis = cam_basis
+		_perc_key_fov = cam.fov
+		_perc_key_target = global_position
 		_perc_key_lit = in_beam
 		_perc_key_lights = light_sig
 		_perc_cached = false
@@ -745,6 +770,9 @@ func is_perceptible() -> bool:
 	var hit := get_world_3d().direct_space_state.intersect_ray(_eye_ray)
 	_perc_tick = tick
 	_perc_key_cam = cam.global_position
+	_perc_key_basis = cam_basis
+	_perc_key_fov = cam.fov
+	_perc_key_target = global_position
 	_perc_key_lit = in_beam
 	_perc_key_lights = light_sig
 	_perc_cached = hit.is_empty() or hit.collider == self

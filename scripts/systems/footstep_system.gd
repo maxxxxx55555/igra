@@ -145,6 +145,9 @@ func play_step(state: int, speed: float, weight_kg: float) -> void:
 	var volume := float(mat["volume"]) + linear_to_db(float(SPEED_VOLUME.get(state, 1.0)))
 	if not _play(_next_take(surface, state), volume, _step_pitch(surface, state)):
 		return
+	# Cycle 54 Tech #12: Lightweight pooled wet-puddle step ripple (<= 6 rings, 1 batched draw, 0 lights).
+	if (surface == "puddle" or surface == "asphalt_wet") and WeatherSystem.rain_strength() > 0.25 and is_instance_valid(_player):
+		preload("res://scripts/effects/vfx_pool.gd").puddle_ripple(get_tree(), _player.global_position)
 	# The optional pack sound borrows a pooled voice and never cuts off the sole.
 	if state in [STATE_WALK, STATE_RUN] and weight_kg > WEIGHT_CLANK_THRESHOLD and _step_counter % 4 == 0:
 		if _streams.has(CLANK_SAMPLE):

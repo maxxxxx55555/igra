@@ -3531,23 +3531,6 @@
       "errors": []
     },
     {
-      "file": "assets/audio/sfx/ui_tab.ogg",
-      "type": "sfx",
-      "before_kb": 4.2,
-      "after_kb": 4.2,
-      "metrics": {
-        "ok": true,
-        "lufs": -70.0,
-        "true_peak_dbtp": -3.8,
-        "sample_peak_dbfs": -3.81,
-        "dc_offset": 0.000245,
-        "seam_delta": 0.0029
-      },
-      "sha256": "825973c520ace731690f80dde0984b45d9b1cfeda1c00c57795e36e91e910d70",
-      "pass": true,
-      "errors": []
-    },
-    {
       "file": "assets/audio/sfx/ui_xp_tick.ogg",
       "type": "sfx",
       "before_kb": 4.0,

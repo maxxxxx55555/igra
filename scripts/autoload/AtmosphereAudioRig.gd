@@ -26,7 +26,7 @@ const DISTRICT_ACCENTS := {
 	"police": [["police_radio_static", Vector2(19.90, 0.78)], ["police_boots_concrete", Vector2(18.8, 1.4)]],
 	"warehouses": [["warehouses_chain_rattle", Vector2(23.90, 0.95)], ["warehouses_metal_creak", Vector2(3.1, 1.4)]],
 	"industrial": [["industrial_vent_rattle", Vector2(9.8, 1.1)], ["industrial_pipe_hiss", Vector2(20.3, 1.1)]],
-	"substation": [["industrial_vent_rattle", Vector2(18.15, 1.0)], ["warehouses_metal_creak", Vector2(20.8, 1.2)]],
+	"substation": [["substation_isolator", Vector2(2.1, 1.8)], ["substation_isolator", Vector2(7.8, 1.5)], ["warehouses_metal_creak", Vector2(20.8, 1.2)]],
 	"power_station": [["power_station_cooling_fan", Vector2(16.53, 1.1)], ["power_station_hv_whine", Vector2(9.4, 1.2)]],
 }
 var _accent_district := ""
@@ -113,7 +113,7 @@ func _process(delta: float) -> void:
 	var cues: Array = DISTRICT_ACCENTS[district]
 	var powered := PowerGrid.get_stage(StringName(district)) > 0
 	var powered_only := ["power_station_hv_whine", "power_station_cooling_fan", "hospital_monitor_beep",
-		"hospital_elevator_distant", "school_bell_echo", "police_radio_static"]
+		"hospital_elevator_distant", "school_bell_echo", "police_radio_static", "substation_isolator"]
 	var eligible: Array = []
 	for c: Array in cues:
 		if powered or String(c[0]) not in powered_only:
@@ -139,22 +139,40 @@ func _process(delta: float) -> void:
 	var radius := _rng.randf_range(10.0, 15.0) if high else _rng.randf_range(5.0, 9.0)
 	var target_pos := player.global_position + offset * radius + Vector3.UP * height
 	if detail in powered_only:
-		var anchors := get_tree().get_nodes_in_group(&"street_lamps")
+		# B-AUD-05: Prefer semantic district equipment/building anchors over generic lamps.
+		var anchors: Array[Node] = []
+		var root := get_tree().current_scene
+		if root != null:
+			for nname: String in ["FirstRouteIdentity", "HeroAmbulance", "HeroPoliceSedan", "KeeperShed", "DistrictLandmark"]:
+				var found := root.find_child(nname, true, false)
+				if found is Node3D and found.is_inside_tree():
+					anchors.append(found)
 		if anchors.is_empty():
 			anchors = get_tree().get_nodes_in_group(&"power_switch")
+		if anchors.is_empty():
+			anchors = get_tree().get_nodes_in_group(&"street_lamps")
 		if not anchors.is_empty():
 			var nearest := anchors[0] as Node3D
 			var best_d := INF
 			for a in anchors:
 				if a is Node3D and a.is_inside_tree():
 					var d := (a as Node3D).global_position.distance_squared_to(player.global_position)
-					if d > 16.0 and d < best_d:
+					if d > 9.0 and d < best_d:
 						best_d = d
 						nearest = a as Node3D
-			if nearest != null and best_d < 900.0:
+			if nearest != null and best_d < 1600.0:
 				target_pos = nearest.global_position + Vector3.UP * height
+	# B-AUD-05: Single lightweight occlusion ray attenuates muffled sound behind solid walls.
+	var occ_db := 0.0
+	if player.get_world_3d() != null:
+		var occ_q := PhysicsRayQueryParameters3D.create(player.global_position + Vector3.UP * 1.4, target_pos, 1)
+		if player is CollisionObject3D:
+			occ_q.exclude = [(player as CollisionObject3D).get_rid()]
+		if not player.get_world_3d().direct_space_state.intersect_ray(occ_q).is_empty():
+			occ_db = -5.5
+	_accent_voice.attenuation_filter_cutoff_hz = 1650.0 if occ_db < 0.0 else 5800.0
 	_accent_voice.global_position = target_pos
-	_accent_voice.volume_db = _rng.randf_range(-26.0, -23.0) if sharp else _rng.randf_range(-21.0, -17.0)
+	_accent_voice.volume_db = (_rng.randf_range(-26.0, -23.0) if sharp else _rng.randf_range(-21.0, -17.0)) + occ_db
 	_accent_voice.max_db = _accent_voice.volume_db
 	_accent_voice.pitch_scale = _rng.randf_range(0.93, 0.98) if sharp else _rng.randf_range(0.955, 1.025)
 	AudioManager.play_foley_slice(_accent_voice, span)

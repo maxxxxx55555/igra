@@ -217,21 +217,13 @@ func _build_screen(screen_name: String) -> void:
 		CraftThemeBridge.prepare_action(close_btn)
 		close_btn.pressed.connect(_on_close)
 		card.add_child(close_btn)
-	if screen_name == "FlashlightUpgrade":
-		# C50-UI-02: True physical >= 51 px Close button pre-pulse on compact phones (was 31 px at 800x360!).
-		var u_scale := _TERMINAL_LAYOUT.sheet_scale(get_viewport())
-		var close_h := maxf(62.0, ceilf(51.0 * u_scale))
-		var close_w := maxf(260.0, ceilf(160.0 * u_scale))
-		title_lbl.add_theme_font_size_override("font_size", maxi(28, ThemeProvider.size_step(18.0 * u_scale)))
-		close_btn.add_theme_font_size_override("font_size", maxi(24, ThemeProvider.size_step(16.0 * u_scale)))
-		close_btn.size = Vector2(close_w, close_h)
-		close_btn.custom_minimum_size = Vector2(close_w, close_h)
-		close_btn.position = Vector2((card_w - close_w) * 0.5, card_h - close_h - 8.0)
 	_screen_data[screen_name] = {
 		"underlay": underlay, "card": card, "content": content,
 		"close_btn": close_btn, "title_lbl": title_lbl,
 		"border": border, "inner": inner, "header_line": header_line,
 	}
+	if screen_name == "FlashlightUpgrade":
+		_fit_flashlight_chrome(_screen_data[screen_name])
 
 ## V2 SKIN WIRING P4: card background art for the screens.gd-routed
 ## screens that got one (visual only - inserted as `inner`'s first child
@@ -321,6 +313,8 @@ func show_screen(screen_name: String, from_pause: bool = false) -> void:
 	var d: Dictionary = _screen_data[screen_name]
 	if screen_name == "Shop":
 		_SHOP_LAYOUT.fit(d, get_viewport().get_visible_rect().size)
+	elif screen_name == "FlashlightUpgrade":
+		_fit_flashlight_chrome(d)
 	d.underlay.visible = true
 	d.card.visible = true
 	d.underlay.modulate = Color.WHITE
@@ -344,11 +338,33 @@ func show_screen(screen_name: String, from_pause: bool = false) -> void:
 			(node as Button).add_theme_font_override(&"font", ThemeProvider.heading_font())
 	EventBus.ui_screen_opened.emit(screen_name)
 
+func _fit_flashlight_chrome(d: Dictionary) -> void:
+	if d.is_empty():
+		return
+	var card := d.get("card") as Control
+	var title_lbl := d.get("title_lbl") as Label
+	var close_btn := d.get("close_btn") as Button
+	if card == null or close_btn == null:
+		return
+	var u_scale := _TERMINAL_LAYOUT.sheet_scale(get_viewport())
+	var close_h := maxf(62.0, ceilf(51.0 * u_scale))
+	var close_w := maxf(260.0, ceilf(160.0 * u_scale))
+	if title_lbl != null:
+		title_lbl.add_theme_font_size_override("font_size", maxi(28, ThemeProvider.size_step(18.0 * u_scale)))
+	close_btn.add_theme_font_size_override("font_size", maxi(24, ThemeProvider.size_step(16.0 * u_scale)))
+	close_btn.size = Vector2(close_w, close_h)
+	close_btn.custom_minimum_size = Vector2(close_w, close_h)
+	close_btn.position = Vector2((card.size.x - close_w) * 0.5, card.size.y - close_h - 8.0)
+
 func _on_viewport_resized() -> void:
 	var vp := get_viewport().get_visible_rect().size
 	for d: Dictionary in _screen_data.values():
 		d.underlay.size = vp
 		d.card.position = ((vp - d.card.size) * 0.5).round()
+	if _screen_data.has("FlashlightUpgrade"):
+		_fit_flashlight_chrome(_screen_data["FlashlightUpgrade"])
+		if _active_screen == "FlashlightUpgrade":
+			_populate_screen("FlashlightUpgrade")
 	if _screen_data.has("Shop"):
 		_SHOP_LAYOUT.fit(_screen_data["Shop"], vp)
 		if _active_screen == "Shop":
@@ -621,7 +637,7 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 		var py := 6.0 + i * step
 		var lbl := Label.new()
 		lbl.text = String(b["name"])
-		lbl.size = Vector2(196.0 * wide, tall)
+		lbl.size = Vector2(maxf(200.0, 204.0 * wide), tall)
 		lbl.position = Vector2(88, py)
 		var art := _ITEM_ICONS.lit([&"icon_lamp", &"scope_lens", &"repair_kit", &"flashlight", &"icon_battery"][i % 5], 44.0)
 		art.position = Vector2(4, py + (tall - 72.0) * 0.5)
@@ -687,8 +703,9 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 				next_txt = "-%d%%" % roundi(next_bonus * 100.0)
 		var delta_line := ("%s -> %s" % [cur_txt, next_txt]) if can_buy else cur_txt
 		var desc_txt := String(b.get("desc", ""))
-		lbl.text = "%s (%s)\n%s" % [String(b["name"]), delta_line, desc_txt] if not desc_txt.is_empty() else "%s (%s)" % [String(b["name"]), delta_line]
-		lbl.add_theme_font_size_override("font_size", maxi(20, ThemeProvider.size_step(16.0 * u_sc)))
+		lbl.text = "%s\n(%s)" % [String(b["name"]), delta_line]
+		lbl.tooltip_text = desc_txt
+		lbl.add_theme_font_size_override("font_size", 22 if tall >= 76.0 else 18)
 		var is_ru := LocalizationManager.current_lang == "ru"
 		var caption: String = (("Купить %d ¤" if is_ru else "Buy %d ¤") % cost) if affordable else ((("Нужно %d ¤" if is_ru else "Need %d ¤") % cost) if can_buy else LocalizationManager.t("UPG_MAXED"))
 		var branch_id: String = String(b["id"])
@@ -717,10 +734,10 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 			content.add_child(maxed)
 	var hint := Label.new()
 	hint.text = LocalizationManager.t("UPG_HINT")
-	hint.size = Vector2(content.size.x - 10, 30)
-	hint.position = Vector2(5, content.size.y - 68)
+	hint.size = Vector2(content.size.x - 10, 34)
+	hint.position = Vector2(5, content.size.y - 54)
 	hint.add_theme_color_override("font_color", BONE_TEXT)
-	hint.add_theme_font_size_override("font_size", 24)
+	hint.add_theme_font_size_override("font_size", 20)
 	_apply_outline(hint)
 	content.add_child(hint)
 
@@ -1190,9 +1207,9 @@ func _populate_shop(content: ColorRect, _card: ColorRect) -> void:
 	var note := Label.new()
 	_shop_note = note
 	note.add_theme_color_override("font_color", SHOP_STEEL)
-	note.add_theme_font_size_override("font_size", 14)
+	note.add_theme_font_size_override("font_size", 16)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.clip_text = true
+	note.clip_text = false
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(note)
 	note.text = LocalizationManager.t("SHOP_HONEST_NOTE")
@@ -1205,11 +1222,16 @@ func _populate_shop(content: ColorRect, _card: ColorRect) -> void:
 	restore.pressed.connect(_on_restore_purchases)
 	content.add_child(restore)
 	var fit_footer := func() -> void:
-		var footer: float = _SHOP_LAYOUT.footer_height(content)
-		var footer_y: float = content.size.y - footer + 6.0
+		var footer: float = maxf(_SHOP_LAYOUT.footer_height(content), 60.0)
+		var note_w := maxf(180.0, content.size.x - restore.size.x - 16.0)
+		note.size = Vector2(note_w, footer - 8.0)
+		var need_h := maxf(footer - 8.0, note.get_minimum_size().y)
+		var footer_y: float = content.size.y - (need_h + 8.0)
 		note.position = Vector2(0, footer_y)
-		note.size = Vector2(content.size.x - restore.size.x - 16, footer - 8.0)
-		restore.position = Vector2(content.size.x - restore.size.x, footer_y + (note.size.y - restore.size.y) * 0.5)
+		note.size = Vector2(note_w, need_h)
+		restore.position = Vector2(content.size.x - restore.size.x, footer_y + (need_h - restore.size.y) * 0.5)
+		if is_instance_valid(_shop_scroll) and _shop_tab != 0:
+			_shop_scroll.size = Vector2(content.size.x, maxf(0.0, footer_y - _shop_scroll.position.y - 6.0))
 	content.resized.connect(fit_footer)
 	restore.tree_exiting.connect(func() -> void: content.resized.disconnect(fit_footer), CONNECT_ONE_SHOT)
 	fit_footer.call()
@@ -1254,7 +1276,11 @@ func _refresh_store_status() -> void:
 
 func _fit_shop_rows() -> void:
 	var size := _shop_scroll.get_parent_control().size
-	var footer := _SHOP_LAYOUT.footer_height(_shop_scroll) if _shop_tab != 0 else 0.0
+	var footer := 0.0
+	if _shop_tab != 0:
+		var note_h := maxf(_shop_note.size.y, _shop_note.get_minimum_size().y) if is_instance_valid(_shop_note) else 0.0
+		var rest_h := _shop_restore.size.y if is_instance_valid(_shop_restore) else 48.0
+		footer = maxf(_SHOP_LAYOUT.footer_height(_shop_scroll), maxf(note_h, rest_h) + 14.0)
 	_shop_scroll.position = Vector2(0, _SHOP_LAYOUT.TAB_H + _SHOP_LAYOUT.SCROLL_PADDING)
 	_shop_scroll.size = Vector2(size.x, maxf(0.0, size.y - _shop_scroll.position.y - footer))
 
@@ -1347,7 +1373,7 @@ func _fill_shop_grid() -> void:
 		info.add_child(name_lbl)
 		var benefit := Label.new()
 		benefit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		benefit.add_theme_font_size_override("font_size", 15)
+		benefit.add_theme_font_size_override("font_size", 16)
 		benefit.add_theme_color_override("font_color", SHOP_BONE)
 		benefit.text = _shop_benefit(it, owned)
 		info.add_child(benefit)

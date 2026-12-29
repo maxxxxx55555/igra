@@ -30,6 +30,79 @@ static var _traces: _Traces
 static var _haze: Haze
 static var _arc: Arc
 static var _air: ShaderMaterial
+static var _ripples: PuddleRipples
+
+
+## Cycle 54 Tech #12: Lightweight pooled wet-puddle step ripples (<= 6 rings, 1 batched draw, 0 lights, 0 blackout emission).
+class PuddleRipples extends MultiMeshInstance3D:
+	const CAPACITY := 6
+	const LIFE := 0.85
+	var _ages: PackedFloat32Array = PackedFloat32Array()
+	var _spots: Array[Vector3] = []
+	var _next := 0
+
+	func _init() -> void:
+		name = "PuddleRipples"
+		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var q := PlaneMesh.new()
+		q.size = Vector2(0.95, 0.95)
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = Color(0.72, 0.78, 0.84, 0.22)
+		mat.roughness = 0.08
+		mat.metallic_specular = 0.65
+		mat.no_depth_test = false
+		mat.cull_mode = BaseMaterial3D.CULL_BACK
+		var grad := Gradient.new()
+		grad.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color(1, 1, 1, 0.85), Color(1, 1, 1, 0)])
+		grad.offsets = PackedFloat32Array([0.0, 0.62, 0.82, 1.0])
+		var tex := GradientTexture2D.new()
+		tex.width = 64
+		tex.height = 64
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(1.0, 0.5)
+		tex.gradient = grad
+		mat.albedo_texture = tex
+		material_override = mat
+		multimesh = MultiMesh.new()
+		multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multimesh.use_colors = true
+		multimesh.mesh = q
+		multimesh.instance_count = CAPACITY
+		_ages.resize(CAPACITY)
+		_spots.resize(CAPACITY)
+		for i in CAPACITY:
+			_ages[i] = LIFE
+			_spots[i] = Vector3.ZERO
+			multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
+			multimesh.set_instance_color(i, Color(1, 1, 1, 0))
+		set_process(false)
+
+	func emit_at(pos: Vector3) -> void:
+		var slot := _next
+		_next = (_next + 1) % CAPACITY
+		_ages[slot] = 0.0
+		_spots[slot] = Vector3(pos.x, pos.y + 0.03, pos.z)
+		set_process(true)
+
+	func _process(delta: float) -> void:
+		var any := false
+		for i in CAPACITY:
+			if _ages[i] < LIFE:
+				_ages[i] += delta
+				var t := clampf(_ages[i] / LIFE, 0.0, 1.0)
+				if t >= 1.0:
+					multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
+					multimesh.set_instance_color(i, Color(1, 1, 1, 0))
+				else:
+					any = true
+					var s := 0.25 + 1.05 * t
+					multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(s, 1.0, s)), _spots[i]))
+					multimesh.set_instance_color(i, Color(1, 1, 1, (1.0 - t) * (1.0 - t)))
+		if not any:
+			set_process(false)
 
 
 ## All that hangs in the air after a shot: one MultiMesh, one draw, no work for a puff once it is born.
@@ -412,8 +485,21 @@ static func cancel_flashes() -> void:
 	_arc = null
 
 
+static func puddle_ripple(tree: SceneTree, pos: Vector3) -> void:
+	if tree == null or tree.current_scene == null or bool(SettingsManager.get_setting("reduce_flash", false)):
+		return
+	if not is_instance_valid(_ripples) or _ripples.get_parent() != tree.current_scene:
+		if is_instance_valid(_ripples):
+			_ripples.queue_free()
+		_ripples = PuddleRipples.new()
+		tree.current_scene.add_child(_ripples)
+	_ripples.emit_at(pos)
+
 static func clear() -> void:
 	cancel_flashes()
+	if is_instance_valid(_ripples):
+		_ripples.queue_free()
+	_ripples = null
 	if is_instance_valid(_haze):
 		_haze.queue_free()
 	_haze = null

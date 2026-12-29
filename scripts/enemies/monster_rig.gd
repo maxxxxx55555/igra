@@ -252,6 +252,7 @@ func _bind_sculpt(host: Node3D, id: StringName) -> void:
 		skin.add_bind(i, pose.affine_inverse())
 	_root.add_child(_far_rig)
 	_wear(host, skin, _hide)
+	sync_blackout_now()
 
 
 # One draw for all moving anatomy, one optional eye reflection. Source nodes
@@ -911,20 +912,25 @@ func _react(delta: float) -> void:
 		_hide.set_shader_parameter(&"wound", _wound)
 
 
-func sync_blackout_now() -> void:
+func sync_blackout_now(force_no_beam: bool = false) -> void:
 	if _hide == null:
 		return
 	var host := get_parent() as BaseMonster
 	_live = PowerGrid.get_stage(StringName(DistrictManager.current_district)) > 0
 	var in_beam := false
-	if host != null and host._seen_in_beam:
-		in_beam = not is_instance_valid(host._beam_light) or (host._beam_light.is_visible_in_tree() and host._beam_light.light_energy > 0.1)
+	if not force_no_beam and host != null:
+		var beam_ok := is_instance_valid(host._beam_light) and host._beam_light.is_visible_in_tree() and host._beam_light.light_energy > 0.1
+		in_beam = host._seen_in_beam and beam_ok
 	if not (_live or in_beam):
 		_heat = 0.0
 		_heat_at = 0.0
 		_rim_at = 0.0
 		_hide.set_shader_parameter(&"ember", 0.0)
 		_hide.set_shader_parameter(&"moon", 0.0)
+		_hide.set_shader_parameter(&"lamp_light", Vector3.ZERO)
+		if host != null:
+			host._seen_in_beam = false
+			host._set_eye_glint(false)
 
 
 static func _load_step(id: StringName) -> AudioStream:
