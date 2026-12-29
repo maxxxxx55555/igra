@@ -20,6 +20,7 @@ const _MANHOLE := preload("res://scripts/world/manhole.gd")
 const _VEHICLES := preload("res://scripts/art/soviet_vehicles.gd")
 const _PBR_SETS := preload("res://scripts/world/pbr_sets.gd")
 const _DESTR := preload("res://scripts/world/destructible_prop.gd")
+const _PAYPHONE := preload("res://scripts/world/wired_payphone.gd")
 
 ## Tops of the ground in the district (street_builder.gd tiles and skyline.gd ground) and of the road markings.
 const GROUND_Y: float = 0.06
@@ -1426,6 +1427,7 @@ func _extend_yards(ground: _Ground, half: Vector2, roads: Array[Rect2]) -> void:
 	_spawn_destructibles(ground, blocks, roads, clear)
 	# W12: Unmistakable first-route (12-25 m) architectural identity per non-residential district.
 	_spawn_first_route_identity(ground, blocks, roads, clear)
+	_spawn_payphone(ground, inner, clear)
 	# One batch per kit material. Native range is centre-based, so a single
 	# district-wide box would incorrectly drop nearby props at the far end.
 	# Refresh only on crossing a 12 m camera cell, never per prop per frame.
@@ -1436,6 +1438,40 @@ func _extend_yards(ground: _Ground, half: Vector2, roads: Array[Rect2]) -> void:
 	add_child(timer)
 	timer.start()
 	_frame_yards()
+
+## One dead line per district, in the yard edge 18..34 m from the arrival and off the pavement. It
+## comes last and draws nothing from the district's random stream, so no other prop moves.
+func _spawn_payphone(ground: _Ground, inner: Vector2, clear: Array[Vector2]) -> void:
+	var spots: Array[Vector2] = clear.duplicate()
+	for node in get_tree().get_nodes_in_group(&"destructibles"):
+		spots.append(Vector2((node as Node3D).global_position.x, (node as Node3D).global_position.z))
+	var landmark := get_node_or_null("FirstRouteIdentity") as Node3D
+	for reach: float in [24.0, 20.0, 28.0, 34.0, 40.0, 48.0]:
+		for turn: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.4, -2.4, PI]:
+			var want := ground.arrival + Vector3.FORWARD.rotated(Vector3.UP, turn) * reach
+			var box := AABB(Vector3(want.x - 0.5, 0.0, want.z - 0.5), Vector3(1.0, 2.3, 1.0))
+			if absf(want.x) > inner.x or absf(want.z) > inner.y:
+				continue
+			var at := ground.furnish(Vector3(want.x, 0.0, want.z), box, spots, _Ground.Site.YARD)
+			if not at.is_finite() or absf(at.x) > inner.x or absf(at.z) > inner.y or get_parent().is_room_reserved(at) or ground.on_paving(Vector2(at.x, at.z), 0.55) \
+					or at.distance_to(ground.arrival) < 16.0 or (landmark != null and at.distance_to(landmark.position) < 9.0):
+				continue
+			at.y = ground.height(at)
+			# The set pieces of a district are not in the survey: ask the colliders for the kiosk and the step in front of it.
+			var facing := Vector3(ground.arrival.x - at.x, 0.0, ground.arrival.z - at.z).normalized()
+			if _is_solid(at + Vector3.UP * 1.3, Vector3(1.4, 2.0, 1.4)) or _is_solid(at + facing * 1.5 + Vector3.UP * 1.3, Vector3(1.0, 1.8, 1.0)):
+				continue
+			_PAYPHONE.spawn(self, at, atan2(ground.arrival.x - at.x, ground.arrival.z - at.z), _district_id)
+			return
+
+func _is_solid(at: Vector3, size: Vector3) -> bool:
+	var box := BoxShape3D.new()
+	box.size = size
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = box
+	query.transform.origin = to_global(at)
+	query.collision_mask = 1
+	return not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 func _spawn_destructibles(ground: _Ground, blocks: PackedVector2Array, roads: Array[Rect2], clear: Array[Vector2]) -> void:
 	var holder := get_node_or_null("Destructibles") as Node3D

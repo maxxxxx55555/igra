@@ -436,7 +436,10 @@ func _effective_damage() -> float:
 	var dmg := damage * mult * NewGamePlus.get_player_damage_multiplier()  # GDD 12.5: +10% per New Game+ level
 	# Design decision (not in GDD): crit multiplier x2, since SKILL_TREES
 	# only defines the per-level chance (5%/level, up to 15% at max).
-	if randf() < 0.05 * SkillTreeManager.get_skill_level(&"crit_chance"):
+	var chance := 0.05 * SkillTreeManager.get_skill_level(&"crit_chance")
+	if MetaLoop.worn("camera_lens") and _owner.has_method("is_beam_focused") and _owner.is_beam_focused():
+		chance += MetaLoop.LENS_CRIT
+	if randf() < chance:
 		_pellet_crit = true
 		dmg *= 2.0
 	return dmg

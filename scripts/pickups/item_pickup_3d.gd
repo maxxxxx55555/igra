@@ -62,7 +62,9 @@ func _on_body_entered(body: Node) -> void:
 	var claim := func() -> void:
 		if loot_key != "":
 			ProgressTracker.mark_loot_taken(loot_key)
-	if not inventory.try_add(item_id, amount, true, claim):
+	# The Dead Grid contract pays in scrap: the odd third is a matter of luck.
+	var share := amount if item_id != &"scrap" else floori(amount * MetaLoop.mult("yield") + randf() * 0.99)
+	if not inventory.try_add(item_id, share, true, claim):
 		_picked_up = false
 		# Рюкзак перегружен — предмет остаётся лежать, уведомление шлёт инвентарь.
 		if not EventBus.inventory_changed.is_connected(_on_room_made):

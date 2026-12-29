@@ -87,6 +87,12 @@ var _salvage_vbox: VBoxContainer
 var _salvage_info: Label
 var _salvage_btn: Button
 var _selected_salvage: int = -1
+var _kit_panel: Control
+var _kit_vbox: VBoxContainer
+var _kit_info: Label
+var _kit_btn: Button
+## What the keeper's kit shows: [kind, id], kind one of contract, relic, tint, mastery.
+var _kit_pick: Array = ["mastery", ""]
 
 var _reopen_pending: bool = false
 
@@ -123,7 +129,7 @@ func _ready() -> void:
 	var tabs := _row(body)
 	ThemeSetup.reserve_focus_gap(tabs)
 	var group := ButtonGroup.new()
-	for key: String in ["WORKBENCH_CRAFT", "WORKBENCH_SALVAGE"]:
+	for key: String in ["WORKBENCH_CRAFT", "WORKBENCH_SALVAGE", "WORKBENCH_KIT"]:
 		var tab := _button(tabs, key, _switch_tab.bind(_tabs.size()))
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.toggle_mode = true
@@ -131,6 +137,7 @@ func _ready() -> void:
 		_tabs.append(tab)
 	_build_craft_panel(body)
 	_build_salvage_panel(body)
+	_build_kit_panel(body)
 	_fit()
 	UnslopThemeStyler.UIWindowFrame.apply(_frame, title)
 	# Let the desk show through the frame as well as the outer scrim.
@@ -309,12 +316,16 @@ func _switch_tab(idx: int) -> void:
 	CraftThemeBridge.follow_tab(_tabs[idx])
 	_craft_panel.visible = idx == 0
 	_salvage_panel.visible = idx == 1
+	_kit_panel.visible = idx == 2
 	_refresh_view()
 
 
 func _refresh_view() -> void:
 	if _active_tab == 1:
 		_refresh_salvage()
+		return
+	if _active_tab == 2:
+		_refresh_kit()
 		return
 	var first := _refresh_list()
 	if _selected_recipe < 0 or not Logic.is_available(RECIPES[_selected_recipe]):
@@ -657,3 +668,108 @@ func _do_salvage() -> void:
 		return
 	AudioManager.play_sfx(_CRAFT_SFX, -6.0, &"UI")
 	EventBus.inventory_notice.emit(LocalizationManager.tf("WORKBENCH_SALVAGED", [LocalizationManager.name_for("ITEM_", id)]))
+
+
+func _build_kit_panel(body: VBoxContainer) -> void:
+	_kit_panel = _row(body)
+	_kit_vbox = _list(_kit_panel, "KitScroll")
+	var plate := _details(_kit_panel)
+	_kit_info = _label(_copy(plate), "")
+	_kit_info.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_kit_info.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_kit_info.add_theme_font_size_override("font_size", 18)
+	_kit_btn = _button(plate, "", _use_kit)
+	CraftThemeBridge.prepare_action(_kit_btn, true)
+
+
+## Contracts, relics, lantern glass and mastery: what MetaLoop holds between nights.
+func _refresh_kit() -> void:
+	var focus := get_viewport().gui_get_focus_owner()
+	var had_focus := focus != null and _kit_vbox.is_ancestor_of(focus)
+	_clear_rows(_kit_vbox)
+	var group := ButtonGroup.new()
+	var here := DistrictManager.current_district
+	_kit_head("CONTRACT_RISK_TITLE")
+	for id: String in MetaLoop.CONTRACTS:
+		_kit_row(group, "contract", id, LocalizationManager.t("CONTRACT_" + id.to_upper()),
+			"CONTRACT_SIGNED" if MetaLoop.contract_of(here) == id else "")
+	_kit_head("RELIC_SLOT_TITLE")
+	for id: String in MetaLoop.RELICS:
+		var status := "RELIC_WORN" if MetaLoop.worn(id) else ("" if MetaLoop.owns(id) else "RELIC_UNKNOWN")
+		_kit_row(group, "relic", id, LocalizationManager.t("RELIC_" + id.to_upper()), status)
+	_kit_head("TINT_TITLE")
+	for i in MetaLoop.TINTS.size():
+		_kit_row(group, "tint", str(i), LocalizationManager.t("TINT_%d" % i), "RELIC_WORN" if MetaLoop.tint() == i else "")
+	_kit_head("DISTRICT_MASTERY_TITLE")
+	_kit_row(group, "mastery", "", LocalizationManager.tf("MASTERY_TOTAL", [MetaLoop.total_ranks(), MetaLoop.RANK_XP.size() * DistrictSceneFactory.DISTRICTS.size()]), "")
+	_show_kit()
+	if had_focus:
+		for row in _kit_vbox.get_children():
+			if row is Button and row.button_pressed:
+				row.grab_focus()
+
+
+func _kit_head(key: String) -> void:
+	var head := _label(_kit_vbox, LocalizationManager.t(key))
+	head.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
+
+
+func _kit_row(group: ButtonGroup, kind: String, id: String, title: String, status: String) -> void:
+	var text := title if status.is_empty() else "%s — %s" % [title, LocalizationManager.t(status)]
+	var row := _button(_kit_vbox, text, _pick_kit.bind(kind, id))
+	row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_style_choice(row)
+	row.toggle_mode = true
+	row.button_group = group
+	row.set_pressed_no_signal(_kit_pick == [kind, id])
+
+
+func _pick_kit(kind: String, id: String) -> void:
+	_kit_pick = [kind, id]
+	_show_kit()
+
+
+func _show_kit() -> void:
+	var id: String = _kit_pick[1]
+	var lines := PackedStringArray()
+	_kit_btn.visible = _kit_pick[0] != "mastery"
+	match _kit_pick[0]:
+		"contract":
+			var signed := MetaLoop.contract_of(DistrictManager.current_district) == id
+			var open := MetaLoop.can_sign(DistrictManager.current_district)
+			lines = [LocalizationManager.t("CONTRACT_" + id.to_upper()), LocalizationManager.t("CONTRACT_%s_FX" % id.to_upper()),
+				LocalizationManager.t("CONTRACT_RISK_DESC" if open else "CONTRACT_DARK_ONLY")]
+			_kit_btn.text = LocalizationManager.t("CONTRACT_TEAR" if signed else "CONTRACT_SIGN")
+			_kit_btn.disabled = not open
+		"relic":
+			var known := MetaLoop.owns(id)
+			lines = [LocalizationManager.t("RELIC_" + id.to_upper()), LocalizationManager.t("RELIC_%s_FX" % id.to_upper() if known else "RELIC_HINT"),
+				LocalizationManager.t("KIT_" + String(MetaLoop.RELICS[id].kit).to_upper())]
+			_kit_btn.text = LocalizationManager.t("RELIC_REMOVE" if MetaLoop.worn(id) else "RELIC_WEAR")
+			_kit_btn.disabled = not known or (not MetaLoop.worn(id) and MetaLoop.worn_count() >= MetaLoop.SLOTS)
+		"tint":
+			var need := MetaLoop.TINT_AT[int(id)]
+			lines = [LocalizationManager.t("TINT_" + id), LocalizationManager.tf("TINT_NEEDS", [need])]
+			_kit_btn.text = LocalizationManager.t("TINT_FIT")
+			_kit_btn.disabled = MetaLoop.total_ranks() < need or MetaLoop.tint() == int(id)
+		_:
+			lines = [LocalizationManager.t("MASTERY_RULES"), "%s: +%d%%" % [LocalizationManager.t("SURVIVAL_STREAK_BONUS"), roundi(100.0 * MetaLoop.STREAK_STEP * mini(MetaLoop.streak(), MetaLoop.STREAK_CAP))]]
+			for district in DistrictSceneFactory.DISTRICTS:
+				lines.append(LocalizationManager.tf("MASTERY_LINE", [LocalizationManager.name_for("DISTRICT_NAME_", district), MetaLoop.rank_of(String(district)), MetaLoop.mastery_xp(String(district))]))
+	_kit_info.text = "\n\n".join(lines) if _kit_pick[0] != "mastery" else "\n".join(lines)
+
+
+func _use_kit() -> void:
+	if _active_tab != 2 or not is_visible_in_tree() or has_meta(&"fade_out"):
+		return
+	var id: String = _kit_pick[1]
+	var done := false
+	match _kit_pick[0]:
+		"contract":
+			done = MetaLoop.sign_contract(id)
+		"relic":
+			done = MetaLoop.wear(id)
+		"tint":
+			done = MetaLoop.set_tint(int(id))
+	AudioManager.play_sfx(_CRAFT_SFX if done else _FAIL_SFX, -6.0, &"UI")
+	_refresh_kit()

@@ -232,7 +232,7 @@ func _alarm_response(radius: float, stride: bool) -> float:
 func _hearing_scale() -> float:
 	var scale_ := clampf(tension_hearing_mult * SettingsManager.difficulty_scale("noise_reach"), 0.5, 1.9)
 	# New Game+ Whisper dulls the Hunters only, as its card says.
-	return scale_ * NewGamePlus.get_modifier_multiplier("hunter_hearing") if monster_id == &"hunter" else scale_
+	return scale_ * NewGamePlus.get_modifier_multiplier("hunter_hearing") * MetaLoop.mult("hunter_hearing") if monster_id == &"hunter" else scale_
 
 
 ## New Game+ Ghost: a Crawler takes no notice of the player, whatever it sees, hears or feels.

@@ -3475,6 +3475,7 @@ func _refresh_utility_tray() -> void:
 		var b := Button.new()
 		b.name = "TraySlot" + str(i)
 		b.custom_minimum_size = Vector2(btn_h, btn_h)
+		b.clip_contents = true
 		b.add_theme_font_size_override("font_size", font_px)
 		var owned := _QUICK_SLOTS.owns(item_id)
 		var count := InventoryManager.count_of(item_id)
@@ -3510,7 +3511,9 @@ func _refresh_utility_tray() -> void:
 				drawn.name = "Icon"
 				drawn.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				drawn.modulate = Color.WHITE if owned else Color(0.65, 0.65, 0.65, 0.45)
-				drawn.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+				# Anchored to the button: a centre preset set before parenting grows down and right, past the corner.
+				drawn.custom_minimum_size = Vector2.ZERO
+				drawn.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 7)
 				b.add_child(drawn)
 		if count > 0:
 			var cnt := Label.new()

@@ -247,7 +247,8 @@ func _process(delta: float) -> void:
 		_update_clock()
 	if not _reduce_motion and int(previous * 12.0) != int(_play_time * 12.0):
 		for i in _bars.size():
-			_bars[i].custom_minimum_size.y = 4.0 + absf(sin(_play_time * 5.0 + i * 1.7)) * 24.0
+			var level := absf(sin(_play_time * 5.0 + i * 1.7))
+			_bars[i].custom_minimum_size.y = 4.0 + lerpf(level, randf(), EMAnomalyDirector.radar) * 24.0
 
 func _update_clock() -> void:
 	_time_label.text = _format_time(_play_time) + " / " + _format_time(_duration)

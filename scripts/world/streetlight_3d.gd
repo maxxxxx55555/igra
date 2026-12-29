@@ -298,7 +298,7 @@ func _process(delta: float) -> void:
 		if sin(_t * 15.0) > 0.95 and sin(_t * 1.5) > 0.85:
 			base *= 0.16
 		if _spot.visible:
-			base *= HorrorTension.get_streetlamp_flicker_multiplier()
+			base *= HorrorTension.get_streetlamp_flicker_multiplier() * EMAnomalyDirector.gain_at(global_position)
 	_spot.light_energy = base * _SPOT_GAIN * _light_energy_mult
 	_glow.light_energy = base * _GLOW_GAIN * _light_energy_mult
 
@@ -414,7 +414,7 @@ func set_restoration_preview(stage: int, powered: bool) -> void:
 ## stay out for longer.
 const OUTAGE_SEC := 5.0
 func _on_blackout(id: StringName) -> void:
-	var seconds := maxf(NewGamePlus.get_outage_seconds(), OUTAGE_SEC)
+	var seconds := maxf(NewGamePlus.get_outage_seconds(), OUTAGE_SEC) * MetaLoop.mult("outage")
 	if id != district_id or not _on or force_on:
 		return
 	_set_power(_stage, false)

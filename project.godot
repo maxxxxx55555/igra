@@ -90,6 +90,7 @@ PlayIntegrityService="*res://scripts/systems/play_integrity_service.gd"
 IntegrityGuard="*res://scripts/systems/integrity_guard.gd"
 Cartography="*res://scripts/systems/cartography.gd"
 #ScreenFlowManager="*res://scripts/ui/screen_flow_manager.gd"
+MetaLoop="*res://scripts/systems/meta_loop.gd"
 
 [debug]
 
@@ -313,4 +314,12 @@ common/max_physics_steps_per_frame=4
 mobile_fast={
 "type": "bool",
 "value": false
+}
+em_source={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+em_clock={
+"type": "float",
+"value": 0.0
 }

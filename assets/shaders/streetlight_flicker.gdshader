@@ -17,6 +17,8 @@
 shader_type spatial;
 render_mode unshaded;
 
+#include "res://assets/shaders/em_ripple.gdshaderinc"
+
 uniform vec4 lit_color : source_color = vec4(1.0, 0.82, 0.48, 1.0);
 uniform vec4 off_color : source_color = vec4(0.10, 0.085, 0.06, 1.0);
 uniform float lit : hint_range(0.0, 1.0) = 1.0;
@@ -42,7 +44,7 @@ void fragment() {
 		base = dropout_amount;
 	}
 	base += hum_level * hum_shimmer * sin(TIME * 97.0 + phase * 3.0);
-	base = clamp(base, 0.0, 1.4);
+	base = clamp(base, 0.0, 1.4) * em_gain(wp);
 	vec3 col = mix(off_color.rgb, lit_color.rgb * base * energy_mult, clamp(lit, 0.0, 1.0));
 	ALBEDO = col;
 }

@@ -160,7 +160,7 @@ func get_difficulty_multiplier() -> Dictionary:
 	}
 
 func get_xp_multiplier() -> float:
-	return 1.0 + _current_ng_plus * XP_MULTIPLIER_PER_NG
+	return (1.0 + _current_ng_plus * XP_MULTIPLIER_PER_NG) * MetaLoop.plus_multiplier()
 
 ## Keeper's Pact: only documents and secrets, never kills or repairs (XpManager).
 func get_lore_multiplier() -> float:
@@ -170,7 +170,7 @@ func get_enemy_damage_multiplier() -> float:
 	return 1.0 + _current_ng_plus * ENEMY_DAMAGE_MULTIPLIER_PER_NG
 
 func get_enemy_hp_multiplier() -> float:
-	return 1.0 + _current_ng_plus * ENEMY_HP_MULTIPLIER_PER_NG
+	return (1.0 + _current_ng_plus * ENEMY_HP_MULTIPLIER_PER_NG) * MetaLoop.plus_multiplier()
 
 func get_player_damage_multiplier() -> float:
 	return 1.0 + _current_ng_plus * PLAYER_DAMAGE_MULTIPLIER_PER_NG
@@ -178,7 +178,7 @@ func get_player_damage_multiplier() -> float:
 ## Ручка "loot" из модификаторов складывается прямо сюда, чтобы все уже
 ## существующие вызовы получили эффект без правок на местах.
 func get_loot_chance_multiplier() -> float:
-	return (1.0 + _current_ng_plus * LOOT_CHANCE_MULTIPLIER_PER_NG) * get_modifier_multiplier("loot")
+	return (1.0 + _current_ng_plus * LOOT_CHANCE_MULTIPLIER_PER_NG) * get_modifier_multiplier("loot") * MetaLoop.mult("yield")
 
 ## Ручка "hints" (Keeper's Pact): false гасит подсказки. Читающие системы
 ## берут значение отсюда, а не из эффектов модификатора напрямую.

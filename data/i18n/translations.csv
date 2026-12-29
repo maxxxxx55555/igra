@@ -1897,3 +1897,63 @@ CONTRACT_RISK_DESC,Take a tougher contract for a bigger reward.,Возьми к�
 RELIC_SLOT_TITLE,Relic slot,Ячейка для реликвии
 SURVIVAL_STREAK_BONUS,Bonus for consecutive nights survived,Бонус за несколько ночей подряд без гибели
 DISTRICT_MASTERY_TITLE,District mastery,Освоение района
+
+WORKBENCH_KIT,Keeper's kit,Снаряжение
+CONTRACT_DEAD_GRID,Dead grid,Мёртвая сеть
+CONTRACT_DEAD_GRID_FX,"The torch drinks its battery 45% faster and the field never settles. Scrap and finds: +35%, and a chance of a plan when the district is lit.","Фонарь сажает батарею на 45% быстрее, поле не успокаивается. Лом и находки: +35%, а после запуска района есть шанс получить чертёж."
+CONTRACT_NIGHT_HUNT,Night hunt,Ночная охота
+CONTRACT_NIGHT_HUNT_FX,They move faster and the hunters hear further. Any kill may leave a relic behind.,"Твари двигаются быстрее, охотники слышат дальше. С любой убитой может остаться реликвия."
+CONTRACT_NO_MERCY,Lamp without mercy,Лампа без пощады
+CONTRACT_NO_MERCY_FX,Wounds no longer close by themselves. District mastery counts double.,Раны больше не затягиваются сами. Освоение района идёт вдвое быстрее.
+CONTRACT_SIGN,Sign,Подписать
+CONTRACT_TEAR,Tear up,Разорвать
+CONTRACT_SIGNED,signed,подписан
+CONTRACT_DARK_ONLY,Signed only while the district is still dark.,"Подписать можно, только пока в районе темно."
+RELIC_FOUND,Relic found: %s,Найдена реликвия: %s
+RELIC_WEAR,Put on,Надеть
+RELIC_REMOVE,Take off,Снять
+RELIC_WORN,in use,на поясе
+RELIC_UNKNOWN,not found,не найдена
+RELIC_HINT,"Still out there: in a forest cache, by a payphone or behind the boards.","Ещё где-то там: в лесном тайнике, у таксофона или за досками."
+RELIC_COPPER_COIL,Copper relay coil,Медная катушка реле
+RELIC_COPPER_COIL_FX,The radio starts to hiss 6 metres earlier. The UV lamp uses 25% less charge.,Рация начинает шипеть на 6 метров раньше. УФ-лампа тратит на 25% меньше заряда.
+RELIC_BAKELITE_FUSE,Bakelite fuse,Бакелитовый предохранитель
+RELIC_BAKELITE_FUSE_FX,After a surge the street lamps come back 40% sooner.,После скачка фонари загораются на 40% быстрее.
+RELIC_DISPATCHER_TAPE,Dispatcher's tape,Плёнка диспетчера
+RELIC_DISPATCHER_TAPE_FX,Every payphone names the nearest relay. Calls give twice the experience.,Каждый таксофон называет ближайшее реле. За звонок вдвое больше опыта.
+RELIC_CLOTH_TAPE,Cloth electrical tape,Тканевая изолента
+RELIC_CLOTH_TAPE_FX,A heavy pipe blow that lands gives back stamina.,"Тяжёлый удар трубой, попавший в цель, возвращает силы."
+RELIC_BRASS_LIGHTER,Brass lighter,Латунная зажигалка
+RELIC_BRASS_LIGHTER_FX,Burning bottles cover 35% more ground and stagger whatever stands in the fire.,"Огонь из бутылки расходится на 35% шире и сбивает с ног тех, кто в нём стоит."
+RELIC_FELT_INSOLES,Felt insoles,Войлочные стельки
+RELIC_FELT_INSOLES_FX,Your steps are 18% quieter.,Шаги тише на 18%.
+RELIC_CAMERA_LENS,Camera lens,Линза от фотоаппарата
+RELIC_CAMERA_LENS_FX,"With the beam focused, shots are 20% more likely to hit a weak spot.",При сфокусированном луче выстрелы на 20% чаще попадают в уязвимое место.
+RELIC_HAND_DYNAMO,Hand dynamo,Ручная динамо-машинка
+RELIC_HAND_DYNAMO_FX,The torch battery lasts 15% longer.,Батарея фонаря садится на 15% медленнее.
+RELIC_STEEL_THERMOS,Steel thermos,Стальной термос
+RELIC_STEEL_THERMOS_FX,Stamina returns 25% faster.,Силы возвращаются на 25% быстрее.
+KIT_LINE,Lineman's set. All three together: lamps recover another 30% sooner.,Набор линейщика. Все три вместе: фонари загораются ещё на 30% быстрее.
+KIT_HAND,Fitter's set. All three together: another 12% quieter.,Набор монтёра. Все три вместе: шаги ещё на 12% тише.
+KIT_LAMP,Night watch set. All three together: the battery lasts another 12% longer.,Набор ночного сторожа. Все три вместе: батарея садится ещё на 12% медленнее.
+TINT_TITLE,Lantern glass,Стекло фонаря
+TINT_0,Clear glass,Прозрачное стекло
+TINT_1,Amber glass,Янтарное стекло
+TINT_2,Signal green glass,Зелёное сигнальное стекло
+TINT_3,Blackout blue glass,Синее маскировочное стекло
+TINT_FIT,Fit,Поставить
+TINT_NEEDS,Mastery ranks needed: %d,Нужно рангов освоения: %d
+MASTERY_TOTAL,Ranks earned: %d of %d,Получено рангов: %d из %d
+MASTERY_LINE,"%s: rank %d, %d points","%s: ранг %d, очки: %d"
+MASTERY_RULES,"Relays, secrets, the payphone, a district lit without dying, unseen or in ten minutes: all of it counts. The best night is kept.","Идут в счёт реле, тайники, таксофон и район, запущенный без гибели, незаметно или за десять минут. Сохраняется лучшая ночь."
+MASTERY_RANK_UP,%s: mastery rank %d,%s: ранг освоения %d
+PAYPHONE_TAPE_0,"""Dispatch to all crews. The grid is not failing. Something is drinking it.""",«Диспетчер — всем бригадам. Сеть не отказывает. Её кто-то выпивает».
+PAYPHONE_TAPE_1,"""Crew nine has not come back from the relay hut. Crew nine is still answering.""",«Девятая бригада не вернулась из релейной. Девятая бригада всё ещё отвечает».
+PAYPHONE_TAPE_2,"""If a lamp dips and comes back, count the seconds. That is how far away it is.""","«Если лампа просела и вернулась, считай секунды. Столько до него и идти»."
+PAYPHONE_TAPE_3,"""This tape was made on Friday. The line was cut on Thursday.""",«Запись сделана в пятницу. Линию перерезали в четверг».
+PAYPHONE_TAPE_4,"""Do not light the garlands. It walks along the garlands.""",«Не зажигайте гирлянды. Оно ходит вдоль гирлянд».
+PAYPHONE_TAPE_5,"""Keeper, yours is the last number on the list. Do not let the lamp go out.""","«Смотритель, твой номер в списке последний. Не дай лампе погаснуть»."
+PAYPHONE_CLUE_AHEAD,"""The relay is right in front of you. Metres: %d. Hurry.""",«Реле прямо перед тобой. Метров: %d. Поспеши».
+PAYPHONE_CLUE_BEHIND,"""The relay is behind you. Metres: %d. It is not alone.""",«Реле у тебя за спиной. Метров: %d. Оно там не одно».
+PAYPHONE_CLUE_LEFT,"""The relay is on your left. Metres: %d. Go quietly.""",«Реле слева от тебя. Метров: %d. Иди тихо».
+PAYPHONE_CLUE_RIGHT,"""The relay is on your right. Metres: %d. Go quietly.""",«Реле справа от тебя. Метров: %d. Иди тихо».

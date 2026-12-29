@@ -275,6 +275,7 @@ func _check_near() -> void:
 			continue
 		if not _play_3d(well, _sfx_knock, -4.0, entry):
 			continue
+		get_tree().call_group(&"horror_director", &"dead_air")
 		has_knocked = true
 		entry.evaded = false
 		entry.state = 1

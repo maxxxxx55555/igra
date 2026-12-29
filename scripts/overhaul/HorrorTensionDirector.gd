@@ -631,6 +631,7 @@ func trigger_grid_surge_climax(district_index: int) -> void:
 	# The cabinet rings once, not the player retreating from it. The shared
 	# hearing field chooses nearby responders without spawning new enemies.
 	if GameManager.is_playing() and not get_tree().paused:
+		get_tree().call_group(&"horror_director", &"dead_air")
 		for node: Node in get_tree().get_nodes_in_group(&"substation"):
 			var box := node as Wave2Interactable
 			if box != null and box.district_index == district_index and box.kind == &"fusebox" and not box.is_queued_for_deletion():
@@ -666,7 +667,7 @@ func get_streetlamp_flicker_multiplier() -> float:
 
 func get_enemy_speed_multiplier() -> float:
 	var base_spd: float = float(_active_mutator.get("speed_mult", 1.0))
-	return base_spd * 1.12 * (1.14 if _grid_surge_active else 1.0) * NewGamePlus.get_enemy_speed_multiplier()
+	return base_spd * 1.12 * (1.14 if _grid_surge_active else 1.0) * NewGamePlus.get_enemy_speed_multiplier() * MetaLoop.mult("enemy_speed")
 
 
 func get_enemy_hearing_multiplier() -> float:

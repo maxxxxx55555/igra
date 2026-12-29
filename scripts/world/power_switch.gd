@@ -325,6 +325,7 @@ func _on_repaired(stage: int) -> void:
 		var surge_r := 46.0 if district_id in [&"suburbs", &"residential", &"park"] else 64.0
 		EventBus.noise_emitted.emit(Vector2(global_position.x, global_position.z), surge_r)
 		EventBus.toast_requested.emit(LocalizationManager.t("SWITCH_SURGE_TOAST"), "warning")
+		get_tree().call_group(&"horror_director", &"dead_air")
 
 func _item_name(item_id: StringName) -> String:
 	if item_id == &"":

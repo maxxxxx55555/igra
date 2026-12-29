@@ -95,6 +95,9 @@ static func _safe_side_data(path: String, value: Variant) -> Variant:
 		for modifier: Variant in value.get("modifiers", []):
 			if not modifier is String:
 				return null
+	# MetaLoop checks every field itself; here only the container, so a broken file falls back to its backup.
+	if path.ends_with("meta_loop.json") and not value is Dictionary:
+		return null
 	if path.ends_with("achievements.cfg"):
 		if not value is Dictionary:
 			return null
@@ -1299,3 +1302,4 @@ func wipe_all_saves() -> void:
 	var ngp_path := "user://ng_plus_data.json"
 	if FileAccess.file_exists(ngp_path):
 		DirAccess.remove_absolute(ngp_path)
+	MetaLoop.wipe()

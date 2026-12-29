@@ -889,7 +889,7 @@ func _tick_regeneration(delta: float, health: float, maximum: float) -> void:
 	var rank: int = SkillTreeManager.get_skill_level(&"health_regen")
 	var ceiling := maximum * minf(0.25, 0.22 + 0.015 * rank)
 	var elapsed := minf(delta, _since_hurt - _REGEN_DELAY_SEC)
-	if health < ceiling:
+	if health < ceiling and MetaLoop.mult("regen") > 0.0:
 		heal(minf(ceiling - health, _BASE_HP_REGEN_PER_SEC * elapsed))
 
 
@@ -1001,7 +1001,7 @@ func _physics_process(delta: float) -> void:
 	# got the skill's reduction. Apply it here instead, to speed_noise only
 	# (an overloaded backpack still jingles regardless of footwork).
 	var stealth_lvl: int = SkillTreeManager.get_skill_level(&"silent_steps") if SkillTreeManager else 0
-	speed_noise *= 1.0 - 0.15 * stealth_lvl
+	speed_noise *= (1.0 - 0.15 * stealth_lvl) * MetaLoop.mult("noise")
 	var noise_radius: float = 0.0
 	match current_state:
 		State.STEALTH: noise_radius = 1.0
@@ -1337,7 +1337,7 @@ func _update_stamina(delta: float, weight_ratio: float = 0.0, moving_sprint: boo
 	elif prev == maximum and not _winded:
 		return
 	else:
-		remaining = minf(maximum, prev + stats.stamina_regen_per_sec * 0.88 * delta)
+		remaining = minf(maximum, prev + stats.stamina_regen_per_sec * 0.88 * MetaLoop.mult("stamina_regen") * delta)
 	if remaining != prev:
 		stamina = remaining
 	if stamina <= 0.0:
@@ -1380,11 +1380,11 @@ func _update_battery(delta: float) -> void:
 	var drain: float = BATTERY_DRAIN_PER_SEC / batt_mult if batt_mult > 0.0 else BATTERY_DRAIN_PER_SEC
 	drain *= SettingsManager.difficulty_scale("battery_drain")
 	drain *= 1.0 - _flashlight_drain_cut
-	drain *= _shop_flashlight_drain_mult()
+	drain *= _shop_flashlight_drain_mult() * MetaLoop.mult("battery")
 	if is_beam_focused():
 		drain *= 2.0
 	if _uv_on:
-		drain *= UV_BATTERY_DRAIN_MULT
+		drain *= UV_BATTERY_DRAIN_MULT * MetaLoop.mult("uv_drain")
 	var charge_limit := battery_max
 	var remaining := clampf(battery - drain * delta, 0.0, charge_limit)
 	battery = remaining
@@ -2142,6 +2142,7 @@ class TacticalThrow extends Node3D:
 	const POOL_RADIUS := 3.2
 	const POOL_TICK := 0.50
 	const POOL_HIT := 6.0
+	var _pool_radius := POOL_RADIUS
 	const FLARE_SEC := 1.2
 	const LURE_M := 24.0
 	const _CRACK := preload("res://assets/audio/sfx/shot_heavy.ogg")
@@ -2221,7 +2222,8 @@ class TacticalThrow extends Node3D:
 		_casing.queue_free()
 		_light = OmniLight3D.new()
 		_light.position.y = 0.38
-		_light.omni_range = 3.7 if _flare else POOL_RADIUS + 0.35
+		_pool_radius = POOL_RADIUS * MetaLoop.mult("fire_radius")
+		_light.omni_range = 3.7 if _flare else _pool_radius + 0.35
 		_light.omni_attenuation = 1.5
 		_light.light_color = Color("#e8b77a") if _flare else Color("#ec8649")
 		_light.light_energy = 0.52 if _calm else 1.25
@@ -2244,7 +2246,7 @@ class TacticalThrow extends Node3D:
 		_ember_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_ember_material.albedo_color = Color(1.0, 0.58, 0.24, 0.58 if _calm else 0.84)
 		var pool_mesh := QuadMesh.new()
-		pool_mesh.size = Vector2.ONE * (0.55 if _flare else POOL_RADIUS * 1.65)
+		pool_mesh.size = Vector2.ONE * (0.55 if _flare else _pool_radius * 1.65)
 		pool_mesh.orientation = PlaneMesh.FACE_Y
 		var pool_mat := StandardMaterial3D.new()
 		pool_mat.albedo_texture = _EMBER
@@ -2267,7 +2269,7 @@ class TacticalThrow extends Node3D:
 		for i in flames.instance_count:
 			var angle := float(i) * 2.39996
 			var dist := sqrt(float(i) / maxf(1.0, float(flames.instance_count - 1)))
-			var r := dist * (0.28 if _flare else POOL_RADIUS * 0.68)
+			var r := dist * (0.28 if _flare else _pool_radius * 0.68)
 			var h_scale := lerpf(1.15, 0.52, dist) * (0.9 + 0.2 * float(i % 3))
 			var w_scale := lerpf(1.05, 0.72, dist)
 			var b := Basis(Vector3.UP, angle + 0.4 * float(i % 2)).scaled(Vector3(w_scale, h_scale, w_scale))
@@ -2287,13 +2289,15 @@ class TacticalThrow extends Node3D:
 			if mob.get_world_3d() != get_world_3d():
 				continue
 			var offset := mob.global_position - _landing
-			if absf(offset.y) > 1.65 or Vector2(offset.x, offset.z).length_squared() > POOL_RADIUS * POOL_RADIUS:
+			if absf(offset.y) > 1.65 or Vector2(offset.x, offset.z).length_squared() > _pool_radius * _pool_radius:
 				continue
 			var ray := PhysicsRayQueryParameters3D.create(_landing + Vector3.UP * 0.3, mob.global_position, 1)
 			ray.hit_from_inside = true
 			var wall := space.intersect_ray(ray)
 			if wall.is_empty() or wall.collider == mob:
 				mob.take_damage(POOL_HIT, _landing, EnemyRosterData.DamageType.FIRE)
+				if MetaLoop.worn("brass_lighter"):
+					mob.apply_light_stagger(0.35, _landing)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -2683,6 +2687,8 @@ func _on_attack_hit(body: Node) -> void:
 		kb_dir.y = 0.0
 		if body.has_method("apply_knockback"):
 			body.apply_knockback(kb_dir * cd3["knockback"])
+			if MetaLoop.worn("cloth_tape"):
+				stamina = minf(stats.stamina_max, stamina + MetaLoop.PIPE_REFUND)
 
 
 func weapon_fired(milliseconds: int) -> void:
@@ -2987,7 +2993,7 @@ func refresh_shop_flashlight_upgrades() -> void:
 	flashlight.light_energy = _base_flashlight_energy
 	# Entitlement changes and optics initialization both come through here.
 	# Keep the return colour current even while UV is active.
-	_flashlight_color = PATRON_FLASHLIGHT_COLOR if BillingService != null and BillingService.is_patron() else _default_flashlight_color
+	_flashlight_color = (PATRON_FLASHLIGHT_COLOR if BillingService != null and BillingService.is_patron() else _default_flashlight_color) * MetaLoop.tint_color()
 	if not _uv_on:
 		flashlight.light_color = _flashlight_color
 

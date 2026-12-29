@@ -147,7 +147,7 @@ class Ground extends RefCounted:
 			for radius: float in [0.55, 1.10, 1.75, 2.45, 3.1, 3.8]:
 				for i in 16:
 					var point := origin + Vector2.RIGHT.rotated(i * TAU / 16.0) * radius
-					if site == Site.WALK and not _on_paving(point):
+					if site == Site.WALK and not on_paving(point):
 						continue
 					area.position = point + shape.position
 					if _fits(area, point, clear, site):
@@ -177,9 +177,9 @@ class Ground extends RefCounted:
 			yard = not yard
 		return nearest
 
-	func _on_paving(point: Vector2) -> bool:
+	func on_paving(point: Vector2, margin := 0.0) -> bool:
 		for strip in _paved:
-			if strip.has_point(point):
+			if strip.grow(margin).has_point(point):
 				return true
 		return false
 

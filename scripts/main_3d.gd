@@ -59,6 +59,9 @@ func _setup_pack2a_directors() -> void:
 		["ManholeAmbushDirector", "res://scripts/overhaul/ManholeAmbushDirector.gd"],
 		["RainLensWipeDirector", "res://scripts/overhaul/RainLensWipeDirector.gd"],
 		["MonsterOrganicMaterialPass", "res://scripts/overhaul/MonsterOrganicMaterialPass.gd"],
+		["EMAnomalyDirector", "res://scripts/systems/em_anomaly_director.gd"],
+		["PsychologicalHorrorDirector", "res://scripts/systems/psychological_horror_director.gd"],
+		["ForestOpening", "res://scripts/systems/forest_opening.gd"],
 	]:
 		var node_name: String = spec[0]
 		var script_path: String = spec[1]
