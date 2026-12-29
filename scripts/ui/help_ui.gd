@@ -21,7 +21,7 @@ const CONTROLS: Array[Dictionary] = [
 	{"action": "run", "label": "KEY_RUN", "touch": "ONBOARD_MOVE_HOW"},
 	{"action": "attack", "label": "KEY_ATTACK", "touch": "ONBOARD_STRIKE"},
 	{"action": "reload", "label": "KEY_RELOAD", "touch": "KEY_RELOAD"},
-	{"action": "jump", "label": "KEY_JUMP", "touch": "KEY_JUMP"},
+	{"action": "jump", "label": "KEY_JUMP", "touch": "HELP_KEYBOARD_ONLY"},
 	{"action": "flashlight_toggle", "label": "SCR_FONARIK", "touch": "TOUCH_FLASH_BTN"},
 	{"action": "interact", "label": "PROMPT_INTERACT", "touch": "TOUCH_INTERACT_BTN"},
 	{"action": "stealth", "label": "HUD_STEALTH", "touch": "TOUCH_STEALTH_BTN"},

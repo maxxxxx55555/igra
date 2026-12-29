@@ -26,12 +26,20 @@ MIN_STRENGTH = 0.15
 
 
 def context(name):
+    path = pathlib.Path(name)
+    if path.parent.name == "ending_music":
+        return "ending"
+    if path.parent.parts[-2:] == ("ambience", "districts"):
+        return "ambience"
+    name = path.stem
     if name.startswith("cue_"):
         return "cue"  # the wow cues of the music manager: played once at an event, the matrix has no row for their length
     if name.endswith("_sting"):
         return "sting"
-    if name == "music_menu_dark":
+    if name == "scott_buckley_hymn":
         return "menu"
+    if name == "mus_nocturnal_lantern_loop":
+        return "menu_layer"
     if name == "music_tension":
         return "tension"
     if name in ("music_combat", "music_battle"):
@@ -121,12 +129,17 @@ def loudness_targets():
 def audit():
     targets = loudness_targets()
     rows = []
-    for path in sorted(MUSIC.glob("*.ogg")):
+    audio_root = MUSIC.parent
+    paths = sorted(MUSIC.glob("*.ogg"))
+    paths.append(audio_root / "menu_canon/mus_nocturnal_lantern_loop.ogg")
+    paths.extend(sorted(audio_root.glob("ending_music/*.ogg")))
+    paths.extend(sorted(audio_root.glob("ambience/districts/*.ogg")))
+    for path in paths:
         audio = mp.decode(path)
         lufs, peak, seconds = mp.measure(path)
         bpm, strength = pulse(audio)
         step = abs(float(audio[0]) - float(audio[-1]))
-        ctx = context(path.stem)
+        ctx = context(path)
         verdict, reasons = judge(ctx, seconds, step, bpm, lufs, targets.get(path.stem))
         rows.append((path.stem, ctx, seconds, step, lufs, bpm, strength, colour(audio), verdict, reasons))
     boss = {r[0]: r[5] for r in rows if r[1] == "boss" and r[5]}

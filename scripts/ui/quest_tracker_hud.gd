@@ -161,7 +161,7 @@ func _layout_line() -> void:
 		position = Vector2(vp.x - inset.z - size.x - 16.0, inset.y + 180.0)
 	# C50-UI-14: True physical >= 16 px floor on objective tracker.
 	var ratio := preload("res://scripts/ui/hud_touch_layout.gd").pixel_ratio(get_viewport())
-	var least := ThemeProvider.size_step(16.0 / maxf(0.4, minf(1.0, ratio)))
+	var least := ceili(16.0 / ratio)
 	_label.add_theme_font_size_override("font_size", maxi(16, least))
 	_head.add_theme_font_size_override("font_size", maxi(16, least))
 	_panel.size = Vector2(size.x, 0.0)

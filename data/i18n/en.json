@@ -426,6 +426,7 @@
   "Game saved to slot %d": "Game saved to slot %d",
   "Graphics Tier": "Graphics Tier",
   "HELP_GLOSSARY": "Glossary",
+  "HELP_KEYBOARD_ONLY": "Keyboard only",
   "HELP_MOVE": "Move",
   "HELP_STREETLIGHTS": "Streetlights",
   "HINT_FLASHLIGHT": "The beam scares off Shadows but drains the battery.",
@@ -1349,7 +1350,7 @@
   "SKILL_DAMAGE_BOOST_2_NAME": "Damage Boost II",
   "SKILL_FIRE_RATE_DESC": "+15% fire rate",
   "SKILL_FIRE_RATE_NAME": "Rapid Fire",
-  "SKILL_HEALTH_REGEN_DESC": "Emergency reserve cap +2.5% HP/rank (0.45 HP/s after 20 s out of combat)",
+  "SKILL_HEALTH_REGEN_DESC": "After 25 s out of combat, recover 0.18 HP/s up to 22% of max HP (+1.5% per rank, capped at 25%).",
   "SKILL_HEALTH_REGEN_NAME": "Regeneration",
   "SKILL_INVENTORY_SPACE_DESC": "+5 backpack slots",
   "SKILL_INVENTORY_SPACE_NAME": "Pack Rat",
@@ -1840,7 +1841,7 @@
   "ONBOARD_TRY_TORCH": "Switch on the flashlight",
   "ONBOARD_TRY_STRIKE": "Strike",
   "ONBOARD_TRY_HAND": "Approach an item and tap the Interact button.",
-  "ONBOARD_TRY_HAND_KEYS": "Approach an item and press {interact}.",
+  "ONBOARD_TRY_HAND_KEYS": "Approach an item and press {hand}.",
   "SWITCH_SURGE_TOAST": "Grid surge! The creatures heard the switch — hold tight!",
   "ONBOARD_TRY_PROMPT": "Pick up item"
 }

@@ -685,7 +685,7 @@ func build_FlashlightUpgrade(content: ColorRect, card: ColorRect, cw: float, ch:
 			"stability":
 				cur_txt = "-%d%%" % roundi(cur_bonus * 100.0)
 				next_txt = "-%d%%" % roundi(next_bonus * 100.0)
-		var delta_line := ("%s → %s" % [cur_txt, next_txt]) if can_buy else cur_txt
+		var delta_line := ("%s -> %s" % [cur_txt, next_txt]) if can_buy else cur_txt
 		var desc_txt := String(b.get("desc", ""))
 		lbl.text = "%s (%s)\n%s" % [String(b["name"]), delta_line, desc_txt] if not desc_txt.is_empty() else "%s (%s)" % [String(b["name"]), delta_line]
 		lbl.add_theme_font_size_override("font_size", maxi(20, ThemeProvider.size_step(16.0 * u_sc)))

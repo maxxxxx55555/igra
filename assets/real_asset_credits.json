@@ -2366,6 +2366,27 @@
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactSoft_heavy_000.ogg",
     "source_sha256": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1"
   },
+  "assets/audio/sfx/sfx_melee_hit_flesh.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original, CC0-1.0 equivalent",
+    "modifications": "48 kHz Vorbis encoding.",
+    "sha256": "c43a1ce6fba935ca20183d2e00e3fa28e163274e72eec90b7d1d4b0c5478786d",
+    "source": "Procedural organic foley (assets/audio/LICENSES_REAL_AUDIO.md)"
+  },
+  "assets/audio/sfx/sfx_melee_hit_metal.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original, CC0-1.0 equivalent",
+    "modifications": "48 kHz Vorbis encoding.",
+    "sha256": "1e51a2d262a75bec82e723be95127a330683aca1af66f5b816e2f6f151d5662c",
+    "source": "Procedural organic foley (assets/audio/LICENSES_REAL_AUDIO.md)"
+  },
+  "assets/audio/sfx/sfx_melee_whoosh.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original, CC0-1.0 equivalent",
+    "modifications": "48 kHz Vorbis encoding.",
+    "sha256": "06131c4d9ac1c72384ff0625de6e80278234596458c09a5de24eb1c8fdf537b9",
+    "source": "Procedural organic foley (assets/audio/LICENSES_REAL_AUDIO.md)"
+  },
   "assets/audio/sfx/sfx_reload.ogg": {
     "accent": {
       "author": "100-CC0-wood-metal-SFX (CC0 archive)",

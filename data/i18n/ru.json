@@ -426,6 +426,7 @@
   "Game saved to slot %d": "Игра сохранена в слот %d",
   "Graphics Tier": "Уровень графики",
   "HELP_GLOSSARY": "Глоссарий",
+  "HELP_KEYBOARD_ONLY": "Только с клавиатуры",
   "HELP_MOVE": "Движение",
   "HELP_STREETLIGHTS": "Фонари",
   "HINT_FLASHLIGHT": "Тени боятся луча. Следи за зарядом.",
@@ -1349,7 +1350,7 @@
   "SKILL_DAMAGE_BOOST_2_NAME": "Усиление урона II",
   "SKILL_FIRE_RATE_DESC": "+15% скорострельности",
   "SKILL_FIRE_RATE_NAME": "Скорострельность",
-  "SKILL_HEALTH_REGEN_DESC": "Запас восстановления +2,5% ОЗ/ранг (0,45 ОЗ/с спустя 20 с вне боя)",
+  "SKILL_HEALTH_REGEN_DESC": "Через 25 с вне боя ты восстанавливаешь 0,18 ОЗ/с до 22% от максимума (+1,5% за ранг, предел 25%).",
   "SKILL_HEALTH_REGEN_NAME": "Регенерация",
   "SKILL_INVENTORY_SPACE_DESC": "+5 слотов в рюкзаке",
   "SKILL_INVENTORY_SPACE_NAME": "Барахольщик",
@@ -1840,7 +1841,7 @@
   "ONBOARD_TRY_TORCH": "Включи фонарик",
   "ONBOARD_TRY_STRIKE": "Ударь",
   "ONBOARD_TRY_HAND": "Подойди к предмету и нажми кнопку взаимодействия.",
-  "ONBOARD_TRY_HAND_KEYS": "Подойди к предмету и нажми {interact}.",
+  "ONBOARD_TRY_HAND_KEYS": "Подойди к предмету и нажми {hand}.",
   "SWITCH_SURGE_TOAST": "Скачок сети! Твари услышали щиток — держись!",
   "ONBOARD_TRY_PROMPT": "Взять предмет"
 }
