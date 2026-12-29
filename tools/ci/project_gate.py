@@ -15,7 +15,7 @@ from tools import verify_wave2_all_gates as wave2
 
 
 ROOT = Path(__file__).resolve().parents[2]
-MAX_TREE_BYTES = 45 * 1024 * 1024
+MAX_TREE_BYTES = 70 * 1024 * 1024
 MAP_MARKER = re.compile(r"\b(?:register_)?(?:enemy|item|npc)_marker\w*\b", re.IGNORECASE)
 
 

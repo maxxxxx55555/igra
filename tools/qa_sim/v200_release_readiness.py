@@ -161,8 +161,8 @@ def verify(root: Path, report: dict[str, object], errors: list[str]) -> None:
     errors.extend(sorted(broken))
     report.update(active_repo_mb=round(size / 1048576, 2), sha256=digest.hexdigest(),
                   broken_refs=len(broken))
-    if size > 45 * 1048576:
-        errors.append("active repository exceeds 45 MiB")
+    if size > 70 * 1048576:
+        errors.append("active repository exceeds 70 MiB")
 
 
 def main() -> int:

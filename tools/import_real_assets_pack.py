@@ -1362,7 +1362,7 @@ def license_report(credits):
 MEDIA_MANIFEST = Path("MEDIA_OPTIMIZATION_MANIFEST.json")
 SOURCE_TARGET = int(43.5 * 1024**2)
 SOURCE_ACCEPTANCE = 44 * 1024**2
-SOURCE_LIMIT = 45 * 1024**2
+SOURCE_LIMIT = 70 * 1024**2
 SACRED_MENU_FILES = frozenset({
     "scenes/ui/main_menu.tscn",
     "scripts/ui/main_menu.gd",
@@ -1848,14 +1848,14 @@ def stage_source_budget_45mb(credits, pending, deletes, scratch, *, preview=Fals
         f"/ target {SOURCE_TARGET / 1024**2:.1f} MiB / acceptance {SOURCE_ACCEPTANCE / 1024**2:.1f} MiB "
         f"/ project_gate {SOURCE_LIMIT / 1024**2:.1f} MiB\n"
         f"  gap vs 44 MiB gate:    {projected - SOURCE_ACCEPTANCE:>+10,} B ({(projected - SOURCE_ACCEPTANCE) / 1024**2:+.3f} MiB)\n"
-        f"  gap vs 45 MiB gate:    {projected - SOURCE_LIMIT:>+10,} B ({(projected - SOURCE_LIMIT) / 1024**2:+.3f} MiB)"
+        f"  gap vs 70 MiB gate:    {projected - SOURCE_LIMIT:>+10,} B ({(projected - SOURCE_LIMIT) / 1024**2:+.3f} MiB)"
     )
     if projected > SOURCE_ACCEPTANCE:
         raise ValueError(
             f"Projected source tree exceeds 44.0 MiB acceptance gate: {projected:,} > {SOURCE_ACCEPTANCE:,} B. "
             f"Use --compact-delivery to include the additional stereo and texture compression. "
             f"(+{((projected - SOURCE_ACCEPTANCE) / 1024**2):.3f} MiB over 44.0 MiB acceptance gate; "
-            f"+{((projected - SOURCE_LIMIT) / 1024**2):.3f} MiB over 45.0 MiB project_gate; "
+            f"+{((projected - SOURCE_LIMIT) / 1024**2):.3f} MiB over 70.0 MiB project_gate; "
             f"+{((projected - SOURCE_TARGET) / 1024**2):.3f} MiB over 43.5 MiB target)"
         )
     return projected

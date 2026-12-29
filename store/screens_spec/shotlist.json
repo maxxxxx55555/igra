@@ -35,7 +35,8 @@
       "district": "suburbs",
       "zone": "z_maple_row",
       "artifact": "shot01_light_vs_dark.png",
-      "status": "capture_needed",
+      "capture_path": "C54_store_shots/shot01_light_vs_dark.png",
+      "status": "captured",
       "caption": "One lamp against the whole night... and the street remembers morning.",
       "alt": "Warm streetlight pools recede down Maple Row toward the camera; past the north exit the road is black.",
       "variants": [
@@ -55,7 +56,8 @@
       "district": "residential",
       "zone": "z_exit_east",
       "artifact": "shot02_district_boundary.png",
-      "status": "capture_needed",
+      "capture_path": "C54_store_shots/shot02_district_boundary.png",
+      "status": "captured",
       "caption": "You saved this block. Ahead, the dark keeps its own counsel...",
       "alt": "Standing at the residential barricade facing the park: lit residential block behind, black trees and pond ahead, one brass lamp at the edge.",
       "variants": []
@@ -94,7 +96,8 @@
       "district": "gas_station",
       "zone": "z_pump_island",
       "artifact": "shot05_restored_forecourt.png",
-      "status": "capture_needed",
+      "capture_path": "C54_store_shots/shot05_restored_forecourt.png",
+      "status": "captured",
       "caption": "The pumps are dead. The canopy burns... and nobody comes to pay.",
       "alt": "Empty wet forecourt under the canopy's sodium light; pump displays dark, the queue road black beyond.",
       "variants": []
@@ -120,7 +123,8 @@
       "district": "power_station",
       "zone": "z_cooling_towers / z_station_gate",
       "artifact": "shot07_last_streetlight.png",
-      "status": "capture_needed",
+      "capture_path": "C54_store_shots/shot07_last_streetlight.png",
+      "status": "captured",
       "caption": "The gate lamp burns... and the city answers, one street at a time.",
       "alt": "Wide view from the cooling-tower gantry: towers lit from below, the station gate lamp glowing at the foot.",
       "variants": []

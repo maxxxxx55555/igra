@@ -1882,3 +1882,18 @@ ONBOARD_TRY_HAND,Approach an item and tap the Hand button.,Подойдите к
 ONBOARD_TRY_HAND_KEYS,Approach an item and press {hand}.,Подойди к предмету и нажми {hand}.
 ONBOARD_TRY_PROMPT,Pick up item,Взять предмет
 HUD_UTILITY_TRAY,Utility,Снаряжение
+LOC_D1_FOREST_TITLE,Forest Outskirts,Лесная окраина
+D1_FOREST_BIRCH,Footsteps among the birches. Stop and listen.,Шаги среди берёз. Замри и прислушайся.
+D1_FOREST_KEEPER_BOOTH,A light in the keeper's booth. The door is open.,В сторожке горит свет. Дверь открыта.
+D1_FOREST_GARLAND,Follow the string of bulbs through the trees.,Иди вдоль гирлянды между деревьями.
+D1_FOREST_EM_RIPPLE,First surge. The compass needle spins.,Первый всплеск поля. Стрелка компаса крутится.
+D1_FOREST_PAYPHONE,A payphone rings beyond the trees.,За деревьями звонит таксофон.
+PAYPHONE_INTERACT,Pick up payphone receiver,Снять трубку таксофона
+PAYPHONE_DEAD_LINE,No dial tone. Just your breathing.,Гудка нет. Слышно только твоё дыхание.
+PAYPHONE_STATIC_VOICE,A voice through the static… Don't turn around.,Сквозь треск слышен голос… Не оборачивайся.
+PAYPHONE_ANOMALY_RING,The wire is cut. The phone keeps ringing.,Провод перерезан. Таксофон всё звонит.
+CONTRACT_RISK_TITLE,Contract risk,Риск контракта
+CONTRACT_RISK_DESC,Take a tougher contract for a bigger reward.,Возьми контракт посложнее и получи больше за успех.
+RELIC_SLOT_TITLE,Relic slot,Ячейка для реликвии
+SURVIVAL_STREAK_BONUS,Bonus for consecutive nights survived,Бонус за несколько ночей подряд без гибели
+DISTRICT_MASTERY_TITLE,District mastery,Освоение района

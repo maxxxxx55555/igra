@@ -1844,5 +1844,20 @@
   "ONBOARD_TRY_HAND_KEYS": "Подойди к предмету и нажми {hand}.",
   "SWITCH_SURGE_TOAST": "Скачок сети! Твари услышали щиток — держись!",
   "ONBOARD_TRY_PROMPT": "Взять предмет",
-  "HUD_UTILITY_TRAY": "Снаряжение"
+  "HUD_UTILITY_TRAY": "Снаряжение",
+  "LOC_D1_FOREST_TITLE": "Лесная окраина",
+  "D1_FOREST_BIRCH": "Шаги среди берёз. Замри и прислушайся.",
+  "D1_FOREST_KEEPER_BOOTH": "В сторожке горит свет. Дверь открыта.",
+  "D1_FOREST_GARLAND": "Иди вдоль гирлянды между деревьями.",
+  "D1_FOREST_EM_RIPPLE": "Первый всплеск поля. Стрелка компаса крутится.",
+  "D1_FOREST_PAYPHONE": "За деревьями звонит таксофон.",
+  "PAYPHONE_INTERACT": "Снять трубку таксофона",
+  "PAYPHONE_DEAD_LINE": "Гудка нет. Слышно только твоё дыхание.",
+  "PAYPHONE_STATIC_VOICE": "Сквозь треск слышен голос… Не оборачивайся.",
+  "PAYPHONE_ANOMALY_RING": "Провод перерезан. Таксофон всё звонит.",
+  "CONTRACT_RISK_TITLE": "Риск контракта",
+  "CONTRACT_RISK_DESC": "Возьми контракт посложнее и получи больше за успех.",
+  "RELIC_SLOT_TITLE": "Ячейка для реликвии",
+  "SURVIVAL_STREAK_BONUS": "Бонус за несколько ночей подряд без гибели",
+  "DISTRICT_MASTERY_TITLE": "Освоение района"
 }
