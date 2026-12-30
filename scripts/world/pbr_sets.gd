@@ -25,6 +25,15 @@ const SURFACE_SCALE := {
 	"ribbed_concrete": Vector2(0.30, 0.66),
 	"concrete_slabs": Vector2(0.28, 0.64),
 	"ballast_gravel": Vector2(0.65, 0.78),
+	"photo_wood_slats": Vector2(0.56, 0.72),
+	"photo_birch_bark": Vector2(0.52, 0.78),
+	"photo_alder_bark": Vector2(0.48, 0.80),
+	"photo_wet_brick": Vector2(0.52, 0.74),
+	"photo_mud_earth": Vector2(0.48, 0.76),
+	"photo_sage_siding": Vector2(0.42, 0.68),
+	"photo_cream_plaster": Vector2(0.38, 0.56),
+	"photo_red_enamel_metal": Vector2(0.62, 0.58),
+	"photo_cast_iron": Vector2(0.68, 0.62),
 }
 
 static func _resolve_tex(base_no_ext: String) -> String:
@@ -49,6 +58,12 @@ static func apply(mat: StandardMaterial3D, set_name: String) -> StandardMaterial
 	if set_name == "manhole_cast_iron":
 		mat.metallic = 0.58
 		mat.metallic_specular = 0.32
+	elif set_name == "photo_cast_iron":
+		mat.metallic = 0.48
+		mat.metallic_specular = 0.30
+	elif set_name == "photo_red_enamel_metal":
+		mat.metallic = 0.24
+		mat.metallic_specular = 0.34
 	elif set_name == "rusted_metal":
 		mat.metallic = 0.17
 		mat.metallic_specular = 0.26
@@ -60,10 +75,24 @@ static func apply(mat: StandardMaterial3D, set_name: String) -> StandardMaterial
 		mat.normal_enabled = true
 		mat.normal_scale = minf(mat.normal_scale, profile.y)
 		mat.normal_texture = load(nrm_path)
-	var rgh_path: String = _resolve_tex(DIR + set_name + "_rough")
-	if not rgh_path.is_empty():
+	var orm_path: String = _resolve_tex(DIR + set_name + "_orm")
+	if not orm_path.is_empty():
+		var orm_tex := load(orm_path) as Texture2D
+		mat.ao_enabled = true
+		mat.ao_light_affect = 0.45
+		mat.ao_texture = orm_tex
+		mat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 		mat.roughness = 1.0
-		mat.roughness_texture = load(rgh_path)
+		mat.roughness_texture = orm_tex
+		mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+		mat.metallic = 1.0
+		mat.metallic_texture = orm_tex
+		mat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+	else:
+		var rgh_path: String = _resolve_tex(DIR + set_name + "_rough")
+		if not rgh_path.is_empty():
+			mat.roughness = 1.0
+			mat.roughness_texture = load(rgh_path)
 	mat.uv1_triplanar = true
 	mat.uv1_scale = Vector3.ONE * profile.x
 	return mat

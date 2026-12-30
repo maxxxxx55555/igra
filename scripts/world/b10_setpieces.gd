@@ -252,12 +252,11 @@ func _keeper_shed(at: Vector3) -> void:
 	root.position = at
 	root.rotation.y = 0.6
 	add_child(root)
-	# Cycle 54: Dark weathered Soviet timber siding normalized for ALBEDO_SET_MEAN (0.38)
-	# so close-up torchlight stays textured (median 90-145/255, never blown-out 233/255 yellow).
-	var wood := _mat("wood_siding", Color(0.16, 0.125, 0.095), 0.92)
-	var dark := _mat("wood_siding", Color(0.09, 0.072, 0.056), 0.94)
+	# Cycle 55: Real owner-photo vertical timber slats + matte cast iron roof trim on KeeperShed.
+	var wood := _mat("photo_wood_slats", Color(0.32, 0.26, 0.20), 0.90)
+	var dark := _mat("photo_wood_slats", Color(0.18, 0.14, 0.11), 0.94)
 	var plinth_mat := _mat("cracked_concrete", Color(0.28, 0.28, 0.26), 0.90)
-	var slate_mat := _mat("cracked_concrete", Color(0.16, 0.17, 0.18), 0.78)
+	var slate_mat := _mat("photo_cast_iron", Color(0.22, 0.22, 0.24), 0.72)
 	# Cycle 53: Concrete foundation plinth, corner timber posts, fascia trim & pitched overhanging roof rafters.
 	_box(root, "ShedPlinth", Vector3(3.16, 0.16, 2.56), Vector3(0.0, GROUND_Y + 0.08, 0.0), plinth_mat)
 	_box(root, "ShedFloor", Vector3(3.0, 0.08, 2.4), Vector3(0.0, GROUND_Y + 0.18, 0.0), dark)

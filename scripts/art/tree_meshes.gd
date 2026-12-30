@@ -167,3 +167,68 @@ static func trunk(height: float) -> ArrayMesh:
 			_tube(st, PackedVector3Array([root, root + out * 0.10, root + out * 0.15 + Vector3.UP * 0.05]), PackedFloat32Array([float(snag[2]) * 1.5, snag[2], float(snag[2]) * 0.45]), 5, BARK, 0.16)
 		_wood[key] = _finish(st)
 	return _wood[key] as ArrayMesh
+
+
+## Tall, slender forest birch with peeling white bark UVs & crooked weeping upper branches (0 X-quads).
+static func birch(variant: int = 0) -> ArrayMesh:
+	var key := 10000 + (variant & 3)
+	if _wood.has(key):
+		return _wood[key] as ArrayMesh
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9401 + 313 * (variant & 3)
+	var h := rng.randf_range(7.8, 9.6)
+	var lean := Vector3(rng.randf_range(-0.38, 0.38), 0.0, rng.randf_range(-0.32, 0.32))
+	var spine := PackedVector3Array()
+	var radii := PackedFloat32Array()
+	var steps := 10
+	for i in steps + 1:
+		var t := float(i) / float(steps)
+		var sway := Vector3(sin(t * PI * 1.6 + variant) * 0.14, 0.0, cos(t * PI * 1.3 + variant) * 0.10) * t
+		spine.append(Vector3(0.0, t * h, 0.0) + lean * (t * t) + sway)
+		var base_r := lerpf(0.145, 0.026, pow(t, 0.85))
+		radii.append(base_r)
+	_tube(st, spine, radii, 9, Color.WHITE, 0.07, 0.82)
+	# Slender crooked ascending & weeping birch boughs along upper 55% of trunk.
+	for b_idx in 7:
+		var t_pos := lerpf(0.42, 0.90, float(b_idx) / 6.0)
+		var node_i := clampi(int(round(t_pos * steps)), 3, steps - 1)
+		var yaw := float(b_idx) * 2.39996 + rng.randf_range(-0.32, 0.32)
+		var rise := lerpf(0.42, 0.92, float(b_idx) / 6.0)
+		var reach := lerpf(2.35, 1.15, float(b_idx) / 6.0) * rng.randf_range(0.88, 1.14)
+		var girth := lerpf(0.048, 0.022, float(b_idx) / 6.0)
+		_grow(st, rng, spine[node_i], Vector3(cos(yaw), rise, sin(yaw)), reach, girth, 1, Color(0.86, 0.84, 0.82), true)
+	_wood[key] = _finish(st)
+	return _wood[key] as ArrayMesh
+
+
+## Dark winter bare alder / woodland tree with multi-order forked crown (0 X-quads).
+static func alder(variant: int = 0) -> ArrayMesh:
+	var key := 20000 + (variant & 3)
+	if _wood.has(key):
+		return _wood[key] as ArrayMesh
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12301 + 419 * (variant & 3)
+	var h := rng.randf_range(6.8, 8.8)
+	var lean := Vector3(rng.randf_range(-0.34, 0.34), 0.0, rng.randf_range(-0.30, 0.30))
+	var spine := PackedVector3Array()
+	var radii := PackedFloat32Array()
+	var steps := 9
+	for i in steps + 1:
+		var t := float(i) / float(steps)
+		var sway := Vector3(cos(t * PI * 1.4 + variant) * 0.16, 0.0, sin(t * PI * 1.7 + variant) * 0.13) * t
+		spine.append(Vector3(0.0, t * h, 0.0) + lean * (t * t) + sway)
+		radii.append(lerpf(0.185, 0.036, pow(t, 0.82)))
+	_tube(st, spine, radii, 9, Color.WHITE, 0.14, 0.90)
+	for b_idx in 6:
+		var node_i := clampi(int(round(lerpf(0.36, 0.86, float(b_idx) / 5.0) * steps)), 3, steps - 1)
+		var yaw := float(b_idx) * 2.15 + float(variant) * 1.3 + rng.randf_range(-0.3, 0.3)
+		var rise := lerpf(0.38, 0.98, float(b_idx) / 5.0)
+		var reach := lerpf(2.8, 1.5, float(b_idx) / 5.0) * rng.randf_range(0.86, 1.12)
+		var girth := lerpf(0.072, 0.032, float(b_idx) / 5.0)
+		_grow(st, rng, spine[node_i], Vector3(cos(yaw), rise, sin(yaw)), reach, girth, 0, Color(0.80, 0.78, 0.75), true)
+	_wood[key] = _finish(st)
+	return _wood[key] as ArrayMesh

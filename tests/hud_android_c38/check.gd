@@ -378,6 +378,14 @@ func _test_six_slot_hotbar_clearance() -> void:
 	Input.emulate_touch_from_mouse = true
 	SettingsManager.set_setting("button_size", 1.0)
 	GameManager._change_state(GameManager.GameState.PLAYING)
+	var dummy_player := Node3D.new()
+	var dummy_script := GDScript.new()
+	dummy_script.source_code = "extends Node3D\nvar gameplay_active := false\n"
+	dummy_script.reload()
+	dummy_player.set_script(dummy_script)
+	dummy_player.name = "TestPlayerStub"
+	dummy_player.add_to_group("player")
+	add_child(dummy_player)
 	for vp: Vector2i in [Vector2i(1600, 720), Vector2i(1280, 720), Vector2i(800, 360), Vector2i(720, 405)]:
 		var sv := SubViewport.new()
 		sv.size = vp
@@ -387,6 +395,8 @@ func _test_six_slot_hotbar_clearance() -> void:
 		await get_tree().process_frame
 		if not is_inside_tree() or not is_instance_valid(sv) or not is_instance_valid(hud):
 			expect(false, "6-slot hotbar test exited tree unexpectedly")
+			if is_instance_valid(dummy_player):
+				dummy_player.queue_free()
 			Input.emulate_touch_from_mouse = emulate0
 			SettingsManager.set_setting("button_size", size0)
 			LocalizationManager.set_language(lang0)
@@ -403,6 +413,8 @@ func _test_six_slot_hotbar_clearance() -> void:
 			await get_tree().process_frame
 			if not is_inside_tree() or not is_instance_valid(sv) or not is_instance_valid(hud) or not is_instance_valid(bar) or not is_instance_valid(bottom_left):
 				expect(false, "6-slot hotbar locale frame exited tree unexpectedly")
+				if is_instance_valid(dummy_player):
+					dummy_player.queue_free()
 				Input.emulate_touch_from_mouse = emulate0
 				SettingsManager.set_setting("button_size", size0)
 				LocalizationManager.set_language(lang0)
@@ -484,6 +496,8 @@ func _test_six_slot_hotbar_clearance() -> void:
 			hud._apply_button_size()
 		if not is_inside_tree() or not is_instance_valid(sv):
 			expect(false, "6-slot hotbar viewport exited tree unexpectedly")
+			if is_instance_valid(dummy_player):
+				dummy_player.queue_free()
 			Input.emulate_touch_from_mouse = emulate0
 			SettingsManager.set_setting("button_size", size0)
 			LocalizationManager.set_language(lang0)
@@ -491,10 +505,14 @@ func _test_six_slot_hotbar_clearance() -> void:
 		sv.queue_free()
 		await get_tree().process_frame
 		if not is_inside_tree():
+			if is_instance_valid(dummy_player):
+				dummy_player.queue_free()
 			Input.emulate_touch_from_mouse = emulate0
 			SettingsManager.set_setting("button_size", size0)
 			LocalizationManager.set_language(lang0)
 			return
+	if is_instance_valid(dummy_player):
+		dummy_player.queue_free()
 	Input.emulate_touch_from_mouse = emulate0
 	SettingsManager.set_setting("button_size", size0)
 	LocalizationManager.set_language(lang0)

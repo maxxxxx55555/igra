@@ -10,11 +10,11 @@ enum Variant { SEDAN, POLICE, AMBULANCE, VAN }
 const WHEEL_RADIUS := 0.315
 const WHEEL_WIDTH := 0.21
 const PAINT_PALETTE := [
-	Color(0.32, 0.42, 0.34), # faded moss green
-	Color(0.27, 0.36, 0.49), # dusty navy
-	Color(0.50, 0.24, 0.22), # oxidized burgundy
-	Color(0.60, 0.55, 0.44), # dull beige
-	Color(0.42, 0.46, 0.49), # slate grey
+	Color(0.065, 0.095, 0.072), # faded dark olive-moss green
+	Color(0.055, 0.078, 0.115), # dusty dark Soviet navy
+	Color(0.115, 0.048, 0.044), # oxidized dark burgundy
+	Color(0.115, 0.102, 0.078), # weathered dull khaki-ochre
+	Color(0.078, 0.088, 0.098), # slate charcoal grey
 ]
 
 static var _cache: Dictionary = {}
@@ -61,24 +61,24 @@ static func build_mesh(kind: Variant = Variant.SEDAN, paint_index: int = 0) -> A
 	var body_col: Color = PAINT_PALETTE[paint_index % PAINT_PALETTE.size()]
 	var accent_col := Color(0.18, 0.16, 0.15)
 	if kind == Variant.POLICE:
-		body_col = Color(0.27, 0.36, 0.48)
-		accent_col = Color(0.78, 0.62, 0.20)
+		body_col = Color(0.050, 0.078, 0.125)
+		accent_col = Color(0.24, 0.18, 0.045)
 	elif kind == Variant.AMBULANCE:
-		body_col = Color(0.56, 0.60, 0.57)
-		accent_col = Color(0.54, 0.15, 0.13)
+		body_col = Color(0.105, 0.118, 0.110)
+		accent_col = Color(0.19, 0.042, 0.038)
 	elif kind == Variant.VAN:
-		body_col = [Color(0.36, 0.39, 0.37), Color(0.42, 0.35, 0.27), Color(0.30, 0.34, 0.39)][paint_index % 3]
-		accent_col = Color(0.22, 0.23, 0.24)
+		body_col = [Color(0.062, 0.076, 0.066), Color(0.095, 0.075, 0.056), Color(0.058, 0.072, 0.092)][paint_index % 3]
+		accent_col = Color(0.040, 0.044, 0.048)
 
 	var mesh := ArrayMesh.new()
 	var buckets := [
 		[st_body, _body_mat(body_col)],
-		[st_trim, _matte_mat("trim", Color(0.10, 0.105, 0.11), 0.78, 0.18)],
+		[st_trim, _matte_mat("trim", Color(0.048, 0.050, 0.054), 0.86, 0.12)],
 		[st_glass, _glass_mat()],
-		[st_tire, _matte_mat("tire", Color(0.045, 0.047, 0.050), 0.90, 0.02)],
-		[st_metal, _matte_mat("metal", Color(0.46, 0.48, 0.50), 0.42, 0.65)],
-		[st_head, _lens_mat("head", Color(0.62, 0.60, 0.52), 0.18)],
-		[st_tail, _lens_mat("tail", Color(0.42, 0.09, 0.08), 0.26)],
+		[st_tire, _matte_mat("tire", Color(0.030, 0.032, 0.034), 0.94, 0.02)],
+		[st_metal, _matte_mat("metal", Color(0.18, 0.19, 0.20), 0.62, 0.45)],
+		[st_head, _lens_mat("head", Color(0.28, 0.27, 0.23), 0.28)],
+		[st_tail, _lens_mat("tail", Color(0.22, 0.042, 0.038), 0.32)],
 		[st_accent, _body_mat(accent_col)],
 	]
 	for pair: Array in buckets:
@@ -194,7 +194,12 @@ static func _build_van(
 	for sz: float in [-0.945, 0.945]:
 		_box(glass, Vector3(1.24, 1.46, sz), Vector3(0.76, 0.48, 0.04))
 		if not is_ambulance:
-			_box(metal, Vector3(-0.62, 1.30, sz), Vector3(2.38, 0.08, 0.04))
+			_box(trim, Vector3(-0.62, 1.30, sz), Vector3(2.38, 0.08, 0.04))
+			# Ribbed cargo side molding & mud-skirt beltline to eliminate blank white panels.
+			_box(accent, Vector3(-0.35, 0.62, sz * 1.005), Vector3(3.60, 0.18, 0.03))
+			_box(trim, Vector3(-0.55, 1.00, sz * 1.008), Vector3(2.44, 0.045, 0.03))
+			_box(trim, Vector3(-1.38, 1.12, sz * 1.008), Vector3(0.035, 1.24, 0.03))
+			_box(trim, Vector3(-0.32, 1.12, sz * 1.008), Vector3(0.035, 1.24, 0.03))
 		else:
 			_box(accent, Vector3(0.0, 0.88, sz), Vector3(4.04, 0.15, 0.03))
 			# Solid medical panel behind cab window with clean crimson cross (never overlaps glass!).
@@ -275,17 +280,20 @@ static func _body_mat(col: Color) -> StandardMaterial3D:
 	var key := "body_%s" % col.to_html(false)
 	if _mats.has(key):
 		return _mats[key] as StandardMaterial3D
-	# Cycle 54: Weathered oxidized Soviet automotive enamel with lower-sill dirt & restrained clearcoat
-	# so white vans never blow out into flat toy rectangles.
+	# Cycle 55: Matte weathered oxidized Soviet automotive enamel with subtle cast-iron grain
+	# (zero blinding white/pastel flashlight or streetlamp blowout!).
 	var mat := StandardMaterial3D.new()
+	preload("res://scripts/world/pbr_sets.gd").apply(mat, "photo_cast_iron")
+	mat.albedo_texture = null
 	mat.albedo_color = col
-	mat.vertex_color_use_as_albedo = true
-	mat.metallic = 0.24
-	mat.metallic_specular = 0.46
-	mat.roughness = 0.54
-	mat.clearcoat_enabled = true
-	mat.clearcoat = 0.12
-	mat.clearcoat_roughness = 0.52
+	mat.vertex_color_use_as_albedo = false
+	mat.metallic = 0.06
+	mat.metallic_specular = 0.10
+	mat.roughness = 0.88
+	mat.normal_scale = 0.35
+	mat.uv1_scale = Vector3(1.6, 1.6, 1.6)
+	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	mat.clearcoat_enabled = false
 	_mats[key] = mat
 	return mat
 

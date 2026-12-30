@@ -18,9 +18,18 @@ const HANG_UP_M := 4.0
 const NOISE_M := 14.0
 const TAPES := 6
 
+const _SIGN_WORD := "ТАКСОФОН"
+const _CLUE_KEYS := {
+	"RIGHT": "PAYPHONE_CLUE_RIGHT",
+	"LEFT": "PAYPHONE_CLUE_LEFT",
+	"BEHIND": "PAYPHONE_CLUE_BEHIND",
+	"AHEAD": "PAYPHONE_CLUE_AHEAD",
+}
 const _Guard := preload("res://scripts/inventory/interaction_guard.gd")
 const _PBR := preload("res://scripts/world/pbr_sets.gd")
 const _CLICK := preload("res://assets/audio/sfx/sfx_click.ogg")
+const _PICKUP_SFX := preload("res://assets/audio/sfx/sfx_payphone_pickup_1980s.ogg")
+const _DIALTONE_SFX := preload("res://assets/audio/sfx/sfx_payphone_dialtone_1980s.ogg")
 const _STATIC := preload("res://assets/audio/ambience/district_details/police_radio_static.ogg")
 const _VOICE := preload("res://assets/audio/ambience/district_details/hospital_pa_mumble.ogg")
 
@@ -126,7 +135,7 @@ func interact(player: Node = null) -> void:
 	hush()
 	state = State.LINE
 	set_process(true)
-	_sound(_CLICK, -6.0)
+	_sound(_PICKUP_SFX, -5.0)
 	_say("PAYPHONE_DEAD_LINE")
 	if MetaLoop.answered(String(home_district)):
 		_call = create_tween()
@@ -135,7 +144,7 @@ func interact(player: Node = null) -> void:
 		return
 	_call = create_tween()
 	_call.tween_interval(0.5)
-	_call.tween_callback(_sound.bind(_CLICK, -9.0))
+	_call.tween_callback(_sound.bind(_DIALTONE_SFX, -9.0))
 	_call.tween_interval(0.9)
 	_call.tween_callback(_sound.bind(_STATIC, -13.0, Vector2(4.0, 5.2)))
 	_call.tween_callback(_sound.bind(_VOICE, -12.0, Vector2(2.5, 4.6)))
@@ -205,7 +214,7 @@ func _tell_where(at: Vector3) -> void:
 	var side := "RIGHT" if offset.x > 0.0 else "LEFT"
 	if absf(offset.z) > absf(offset.x):
 		side = "BEHIND" if offset.z > 0.0 else "AHEAD"
-	EventBus.toast_requested.emit(LocalizationManager.tf("PAYPHONE_CLUE_" + side, [maxi(1, roundi(Vector2(offset.x, offset.z).length()))]), "caption")
+	EventBus.toast_requested.emit(LocalizationManager.tf(_CLUE_KEYS[side], [maxi(1, roundi(Vector2(offset.x, offset.z).length()))]), "caption")
 
 
 func _say(key: String) -> void:
@@ -250,37 +259,116 @@ static func _cast_bell() -> AudioStreamWAV:
 	return wav
 
 
-## A plain steel kiosk until the modelled booth arrives.
+## Authentic late-1970s/1980s Soviet red-enamel glazed payphone booth (`ТАКСОФОН`).
+## Origin on the ground, door towards +Z, footprint strictly within 0.95 m (0.88 x 0.88 m).
+## Zero English "TELEPHONE" signage, zero modern elements, zero emissive glow in blackout.
 func _build_shell() -> void:
 	if _shell == null:
-		var steel := _paint("rusted_metal", Color(0.20, 0.24, 0.25))
-		var iron := _paint("", Color(0.04, 0.04, 0.043))
+		var red_enamel := _paint("photo_red_enamel_metal", Color(0.32, 0.11, 0.10))
+		red_enamel.roughness = 0.78
+		var cast_iron := _paint("photo_cast_iron", Color(0.42, 0.44, 0.46))
+		var plinth_conc := _paint("cracked_concrete", Color(0.32, 0.32, 0.30))
+		var glass_pane := StandardMaterial3D.new()
+		glass_pane.albedo_color = Color(0.025, 0.035, 0.045, 0.56)
+		glass_pane.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glass_pane.roughness = 0.30
+		glass_pane.metallic = 0.06
+		glass_pane.metallic_specular = 0.22
+		var brass := StandardMaterial3D.new()
+		brass.albedo_color = Color(0.36, 0.28, 0.14)
+		brass.roughness = 0.62
+		brass.metallic = 0.55
+		var cream_plate := _paint("photo_cream_plaster", Color(0.46, 0.43, 0.37))
 		_shell = ArrayMesh.new()
-		_weld(steel, [
-			[Vector3(0.9, 0.1, 0.9), Vector3(0.0, 0.05, 0.0)], [Vector3(0.94, 0.12, 0.94), Vector3(0.0, 2.2, 0.0)],
-			[Vector3(0.9, 0.26, 0.05), Vector3(0.0, 2.02, 0.43)], [Vector3(0.84, 1.95, 0.05), Vector3(0.0, 1.1, -0.42)],
-			[Vector3(0.05, 0.85, 0.8), Vector3(-0.42, 0.52, 0.0)], [Vector3(0.05, 0.85, 0.8), Vector3(0.42, 0.52, 0.0)],
-			[Vector3(0.06, 2.1, 0.06), Vector3(-0.42, 1.1, 0.42)], [Vector3(0.06, 2.1, 0.06), Vector3(0.42, 1.1, 0.42)],
+		# 1. Grounded cast concrete plinth & interior floor.
+		_weld(plinth_conc, [
+			[Vector3(0.90, 0.08, 0.90), Vector3(0.0, 0.04, 0.0)],
 		])
-		_weld(iron, [
-			[Vector3(0.34, 0.5, 0.18), Vector3(0.0, 1.38, -0.3)], [Vector3(0.07, 0.26, 0.07), Vector3(-0.23, 1.4, -0.26)],
-			[Vector3(0.6, 0.04, 0.26), Vector3(0.0, 0.98, -0.26)], [Vector3(0.12, 0.12, 0.03), Vector3(0.05, 1.42, -0.2)],
+		# 2. Corner pilasters, lower kickplates, back wall, mullioned door/side frames & overhanging cornice cap.
+		var red_parts: Array = [
+			[Vector3(0.08, 2.10, 0.08), Vector3(-0.40, 1.13, 0.40)],
+			[Vector3(0.08, 2.10, 0.08), Vector3(0.40, 1.13, 0.40)],
+			[Vector3(0.08, 2.10, 0.08), Vector3(-0.40, 1.13, -0.40)],
+			[Vector3(0.08, 2.10, 0.08), Vector3(0.40, 1.13, -0.40)],
+			# Solid weathered back wall & lower kickplates
+			[Vector3(0.76, 1.90, 0.055), Vector3(0.0, 1.03, -0.40)],
+			[Vector3(0.76, 0.44, 0.05), Vector3(0.0, 0.30, 0.40)],
+			[Vector3(0.05, 0.52, 0.76), Vector3(-0.40, 0.34, 0.0)],
+			[Vector3(0.05, 0.52, 0.76), Vector3(0.40, 0.34, 0.0)],
+			# Recessed front & side header transoms (hold Cyrillic ТАКСОФОН plates)
+			[Vector3(0.88, 0.25, 0.07), Vector3(0.0, 2.02, 0.405)],
+			[Vector3(0.88, 0.25, 0.07), Vector3(0.0, 2.02, -0.405)],
+			[Vector3(0.07, 0.25, 0.88), Vector3(-0.405, 2.02, 0.0)],
+			[Vector3(0.07, 0.25, 0.88), Vector3(0.405, 2.02, 0.0)],
+			# Overhanging cornice roof & stepped cap
+			[Vector3(0.94, 0.08, 0.94), Vector3(0.0, 2.18, 0.0)],
+			[Vector3(0.84, 0.07, 0.84), Vector3(0.0, 2.255, 0.0)],
+		]
+		# 3x4 classic vertical/horizontal window mullions on front door & both side walls
+		for gx: float in [-0.14, 0.14]:
+			red_parts.append([Vector3(0.025, 1.38, 0.032), Vector3(gx, 1.21, 0.40)])
+		for gy: float in [0.80, 1.08, 1.36, 1.64, 1.90]:
+			red_parts.append([Vector3(0.76, 0.026, 0.032), Vector3(0.0, gy, 0.40)])
+		for sx: float in [-0.40, 0.40]:
+			for gz: float in [-0.14, 0.14]:
+				red_parts.append([Vector3(0.032, 1.32, 0.025), Vector3(sx, 1.26, gz)])
+			for gy: float in [0.86, 1.18, 1.50, 1.82]:
+				red_parts.append([Vector3(0.032, 0.026, 0.76), Vector3(sx, gy, 0.0)])
+		_weld(red_enamel, red_parts)
+		# 3. Dusty dark window glazing panes (0 emission)
+		_weld(glass_pane, [
+			[Vector3(0.70, 1.36, 0.012), Vector3(0.0, 1.21, 0.40)],
+			[Vector3(0.012, 1.30, 0.70), Vector3(-0.40, 1.26, 0.0)],
+			[Vector3(0.012, 1.30, 0.70), Vector3(0.40, 1.26, 0.0)],
+		])
+		# 4. Cream enamel header placard inserts (front + back)
+		_weld(cream_plate, [
+			[Vector3(0.68, 0.16, 0.016), Vector3(0.0, 2.02, 0.442)],
+			[Vector3(0.68, 0.16, 0.016), Vector3(0.0, 2.02, -0.442)],
+		])
+		# 5. Interior AMT-69 Soviet rotary wall payphone box, shelf, handset & armored cord + roof cap rim
+		var iron_parts: Array = [
+			[Vector3(0.95, 0.025, 0.95), Vector3(0.0, 2.22, 0.0)],
+			[Vector3(0.32, 0.46, 0.17), Vector3(0.0, 1.40, -0.295)],
+			[Vector3(0.58, 0.035, 0.24), Vector3(0.0, 0.99, -0.26)],
+			# Bakelite handset & cradle on left flank
+			[Vector3(0.055, 0.07, 0.07), Vector3(-0.18, 1.46, -0.25)],
+			[Vector3(0.052, 0.25, 0.052), Vector3(-0.205, 1.37, -0.24)],
+			# Door frame handle strip
+			[Vector3(0.03, 0.18, 0.045), Vector3(0.31, 1.06, 0.445)],
+		]
+		# Coiled armored cord segments hanging beneath handset
+		for ci in 6:
+			var cy := 1.23 - ci * 0.034
+			var cx := -0.195 + sin(float(ci) * 1.4) * 0.018
+			iron_parts.append([Vector3(0.026, 0.026, 0.026), Vector3(cx, cy, -0.245)])
+		_weld(cast_iron, iron_parts)
+		# 6. Rotary dial ring, coin slot, return chute flap & brass handle collar
+		_weld(brass, [
+			[Vector3(0.115, 0.115, 0.028), Vector3(0.04, 1.42, -0.202)],
+			[Vector3(0.055, 0.018, 0.022), Vector3(0.05, 1.56, -0.202)],
+			[Vector3(0.085, 0.065, 0.024), Vector3(0.0, 1.24, -0.202)],
+			[Vector3(0.042, 0.042, 0.02), Vector3(0.31, 1.15, 0.445)],
 		])
 	var kiosk := MeshInstance3D.new()
 	kiosk.name = "Shell"
 	kiosk.mesh = _shell
-	kiosk.visibility_range_end = 60.0
+	kiosk.visibility_range_end = 64.0
 	add_child(kiosk)
-	var sign_text := Label3D.new()
-	sign_text.text = "ТАКСОФОН"
-	sign_text.font_size = 64
-	sign_text.pixel_size = 0.0022
-	sign_text.shaded = true # Paint, not a lamp: black until a torch finds it.
-	sign_text.modulate = Color(0.62, 0.58, 0.46)
-	sign_text.outline_size = 0
-	sign_text.position = Vector3(0.0, 2.02, 0.458)
-	sign_text.visibility_range_end = 30.0
-	add_child(sign_text)
+	# Passive Cyrillic enamel lettering on front & back (shaded = true: black until torch/streetlamp finds it).
+	for side: float in [1.0, -1.0]:
+		var sign_text := Label3D.new()
+		sign_text.text = _SIGN_WORD
+		sign_text.font_size = 64
+		sign_text.pixel_size = 0.0019
+		sign_text.shaded = true
+		sign_text.modulate = Color(0.05, 0.035, 0.025)
+		sign_text.outline_size = 0
+		sign_text.position = Vector3(0.0, 2.02, 0.454 * side)
+		if side < 0.0:
+			sign_text.rotation.y = PI
+		sign_text.visibility_range_end = 34.0
+		add_child(sign_text)
 
 
 static func _paint(texture_set: String, tint: Color) -> StandardMaterial3D:

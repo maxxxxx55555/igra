@@ -21,9 +21,9 @@ void fragment() {
 	if (part_mode == 1) {
 		// Wrapped dark canvas grip tape with subtle helical overlap ridge.
 		float ridge = 0.5 + 0.5 * sin(UV.y * 120.0 + UV.x * 18.0);
-		base = mix(vec3(0.16, 0.145, 0.125), vec3(0.28, 0.255, 0.22), ridge * 0.65 + grime * 0.35);
-		gloss = vec3(0.055);
-		rough = 0.90;
+		base = mix(vec3(0.085, 0.075, 0.065), vec3(0.155, 0.140, 0.118), ridge * 0.65 + grime * 0.35);
+		gloss = vec3(0.04);
+		rough = 0.92;
 	} else if (part_mode == 2) {
 		// Heavy wet canvas sleeve matching the player's dark coat.
 		float weave = held_noise(UV * vec2(72.0, 72.0));
@@ -32,13 +32,13 @@ void fragment() {
 		rough = 0.86;
 	} else {
 		// Brushed weathered Soviet steel pipe with oxidized rust pitting.
-		float rust_mask = smoothstep(0.56, 0.82, grime * 0.72 + fine * 0.28);
-		vec3 steel = mix(vec3(0.32, 0.34, 0.36), vec3(0.50, 0.51, 0.53), fine);
-		vec3 rust = vec3(0.34, 0.18, 0.11) * (0.78 + 0.40 * grime);
-		base = mix(steel, rust, rust_mask * 0.68);
-		gloss = mix(vec3(0.46, 0.49, 0.53), vec3(0.14, 0.09, 0.07), rust_mask);
-		rough = mix(0.36 + 0.14 * grime, 0.80, rust_mask);
-		metal = mix(0.72, 0.12, rust_mask);
+		float rust_mask = smoothstep(0.50, 0.78, grime * 0.72 + fine * 0.28);
+		vec3 steel = mix(vec3(0.13, 0.14, 0.155), vec3(0.24, 0.25, 0.27), fine);
+		vec3 rust = vec3(0.22, 0.11, 0.065) * (0.76 + 0.38 * grime);
+		base = mix(steel, rust, rust_mask * 0.72);
+		gloss = mix(vec3(0.28, 0.30, 0.33), vec3(0.10, 0.06, 0.045), rust_mask);
+		rough = mix(0.46 + 0.16 * grime, 0.84, rust_mask);
+		metal = mix(0.62, 0.10, rust_mask);
 	}
 	NORMAL = n;
 	ALBEDO = base;

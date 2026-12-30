@@ -89,7 +89,11 @@ var _current_step: int = 0
 var _hint_panel: Control = null
 var resuming := false
 ## Test scenes have no hands for the lesson: they get a Skip, and only in a debug build. A player never does.
-var harness := OS.is_debug_build() and (DisplayServer.get_name() == "headless" or OS.get_environment("TLS_TUTORIAL_SKIP") == "1")
+var harness := OS.is_debug_build() and (DisplayServer.get_name() == "headless" or OS.get_environment("TLS_TUTORIAL_SKIP") == "1"):
+	set(value):
+		harness = value
+		if is_instance_valid(_skip_btn):
+			_skip_btn.visible = value
 var _step_timer: float = 0.0
 var _completed_steps: Array = []
 var _tutorial_active: bool = false

@@ -22,6 +22,7 @@ const SURGE_SEC := 3.2
 const _STATIC := preload("res://assets/audio/ambience/district_details/police_radio_static.ogg")
 const _CARRIER := preload("res://assets/audio/ambience/district_details/power_station_hv_whine.ogg")
 const _CRACKLE := preload("res://assets/audio/ambience/district_details/substation_isolator.ogg")
+const _BULB_POP := preload("res://assets/audio/sfx/sfx_em_bulb_pop_1980s.ogg")
 
 static var anomaly_density := 0.0
 static var ash_visible := false
@@ -172,6 +173,8 @@ func _sound(here: Vector3) -> void:
 	if _target > 0.0 and _crackle_left <= 0.0:
 		_crackle_left = randf_range(2.6, 4.8)
 		AudioManager.play_sound_3d(_CRACKLE, _emitter + Vector3.UP * 3.0, -19.0, &"Environment", Vector2(randf_range(0.5, 9.5), 0.9))
+		if anomaly_density > 0.65 and AudioManager.has_voice_room(3):
+			AudioManager.play_sound_3d(_BULB_POP, _emitter + Vector3.UP * 3.0, -14.0, &"Environment")
 	if radar > 0.0 and _burst_left <= 0.0:
 		_burst_left = lerpf(4.6, 1.2, radar)
 		var span := Vector2(randf_range(1.0, 27.0), lerpf(0.28, 0.75, radar))

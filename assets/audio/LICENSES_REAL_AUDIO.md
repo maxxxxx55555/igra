@@ -396,3 +396,10 @@ Edited, crossfaded and normalized to 48 kHz Vorbis.
 - `assets/audio/ambience/district_details/warehouses_chain_rattle.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
 - `assets/audio/ambience/district_details/warehouses_forklift_distant.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
 - `assets/audio/ambience/district_details/warehouses_metal_creak.ogg` — Last Streetlight project (Project original) — gen_audio_detail.ps1 (1092f658:docs/ERROR_LOG.md, Session 2)
+
+## Cycle 55 — 1980s Analog Horror SFX
+
+- `assets/audio/sfx/sfx_payphone_pickup_1980s.ogg` — Mechanical 1980s bakelite payphone handset pickup & brass hook snap (`sha256:2184813e27d935bda6bf26840077354402b1cc9105da75a150b1baa7b9be7d81`, project-original synthesis)
+- `assets/audio/sfx/sfx_payphone_dialtone_1980s.ogg` — Soviet 425 Hz rotary dial-tone pulse with analog line static burst (`sha256:c6c873d0ed14f778136311f1e4b2fd057518a6817277a7f8b2fc2f365f8e5c06`, project-original synthesis)
+- `assets/audio/sfx/sfx_em_bulb_pop_1980s.ogg` — EM incandescent bulb filament surge crackle & glass pop (`sha256:743451e23f6632b6584a0b8dd6ba7544f75bc8691a53ffbfa365355da6d58158`, project-original synthesis)
+- `assets/audio/sfx/sfx_booth_creak_1980s.ogg` — Weathered wooden keeper booth door stick-slip creak (`sha256:ddc78387be5aeb589c3dc543a1c13bc37a1e9ff3b699dc0fcaba19fa2f12fb01`, project-original synthesis)

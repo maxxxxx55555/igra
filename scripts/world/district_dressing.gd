@@ -122,8 +122,8 @@ func build(district_id: StringName, sb: Node) -> void:
 	if road != null and road.multimesh != null and road.multimesh.mesh != null:
 		var asphalt := road.multimesh.mesh.surface_get_material(0) as ShaderMaterial
 		if asphalt != null:
-			asphalt.set_shader_parameter(&"wetness", 0.46)
-			asphalt.set_shader_parameter(&"puddle_roughness", 0.20)
+			asphalt.set_shader_parameter(&"wetness", 0.54)
+			asphalt.set_shader_parameter(&"puddle_roughness", 0.16)
 	var litter: Array[Transform3D] = []
 	var litter_colors: Array[Color] = []
 	var puddles: Array[Transform3D] = []
@@ -1014,6 +1014,9 @@ func _compact_static_dressing() -> void:
 	if urban != null:
 		for ch in urban.get_children():
 			if ch is MultiMeshInstance3D:
+				# Keep D1 Urban_Shrub addressable until D1ForestOutskirts hides any bush at the Keeper's Booth door.
+				if _district_id == &"suburbs" and String(ch.name) == "Urban_Shrub":
+					continue
 				if String(ch.name) in high_names:
 					high_nodes.append(ch)
 				else:
@@ -1428,6 +1431,18 @@ func _extend_yards(ground: _Ground, half: Vector2, roads: Array[Rect2]) -> void:
 	# W12: Unmistakable first-route (12-25 m) architectural identity per non-residential district.
 	_spawn_first_route_identity(ground, blocks, roads, clear)
 	_spawn_payphone(ground, inner, clear)
+	# Cycle 55: Block 2 D1 forest outskirts (birch/alder grove, hero keeper booth, EM garland, rift, mud decal)
+	# and Block 3 3-layer 1980s period street furniture & micro-clutter across ALL 11 districts.
+	var sb_node := get_node_or_null("../../StreetBuilder")
+	if sb_node != null:
+		var cshadows := get_node_or_null("../ContactShadows") as MultiMeshInstance3D
+		if _district_id == &"suburbs":
+			var d1_forest: Node3D = preload("res://scripts/world/d1_forest_outskirts.gd").new()
+			add_child(d1_forest)
+			d1_forest.call("build", _district_id, ground, sb_node, clear, cshadows)
+		var d11_props: Node3D = preload("res://scripts/world/d11_period_props.gd").new()
+		add_child(d11_props)
+		d11_props.call("build", _district_id, ground, sb_node, clear, cshadows)
 	# One batch per kit material. Native range is centre-based, so a single
 	# district-wide box would incorrectly drop nearby props at the far end.
 	# Refresh only on crossing a 12 m camera cell, never per prop per frame.
@@ -1586,20 +1601,32 @@ func _spawn_first_route_identity(ground: _Ground, blocks: PackedVector2Array, ro
 	dark_glass.metallic = 0.15
 	match _district_id:
 		&"school":
-			var brick := mk_mat.call("red_brick_school", Color(0.48, 0.28, 0.23), 0.88) as StandardMaterial3D
+			var brick := mk_mat.call("red_brick_school", Color(0.32, 0.22, 0.19), 0.90) as StandardMaterial3D
+			var cream_s := mk_mat.call("photo_cream_plaster", Color(0.68, 0.65, 0.59), 0.88) as StandardMaterial3D
 			add_box.call(holder, "SchoolWing", Vector3(7.4, 3.8, 3.2), Vector3(0.0, 1.9, -1.6), brick)
+			add_box.call(holder, "SchoolCornice", Vector3(7.65, 0.22, 3.42), Vector3(0.0, 3.82, -1.6), cream_s)
+			add_box.call(holder, "SchoolPlinth", Vector3(7.52, 0.48, 3.30), Vector3(0.0, 0.24, -1.6), concrete)
 			add_box.call(holder, "SchoolVestibule", Vector3(3.2, 2.5, 1.4), Vector3(0.0, 1.25, 0.4), concrete)
 			add_box.call(holder, "SchoolGlazing", Vector3(2.4, 1.9, 0.08), Vector3(0.0, 1.25, 1.12), dark_glass)
+			for wx: float in [-2.6, 2.6]:
+				add_box.call(holder, "SchoolWinFrame", Vector3(1.18, 1.48, 0.09), Vector3(wx, 2.15, 0.01), cream_s)
+				add_box.call(holder, "SchoolWinGlass", Vector3(1.00, 1.30, 0.06), Vector3(wx, 2.15, 0.045), dark_glass)
+				add_box.call(holder, "SchoolWinMull", Vector3(0.06, 1.32, 0.07), Vector3(wx, 2.15, 0.05), cream_s)
 			add_box.call(holder, "SchoolSteps", Vector3(3.6, 0.24, 1.1), Vector3(0.0, 0.12, 1.5), concrete)
 			add_box.call(holder, "SchoolGable", Vector3(2.6, 1.3, 0.4), Vector3(0.0, 4.45, -0.2), brick)
-			add_box.call(holder, "SchoolClock", Vector3(0.76, 0.76, 0.12), Vector3(0.0, 4.45, 0.05), concrete)
+			add_box.call(holder, "SchoolClock", Vector3(0.76, 0.76, 0.12), Vector3(0.0, 4.45, 0.05), cream_s)
 			for fx: float in [-3.4, -1.7, 1.7, 3.4]:
 				add_box.call(holder, "CourtPost", Vector3(0.08, 1.65, 0.08), Vector3(fx, 0.825, 2.3), iron)
 			add_box.call(holder, "CourtRail", Vector3(6.9, 0.06, 0.06), Vector3(0.0, 1.55, 2.3), iron)
 		&"hospital":
-			var mint := mk_mat.call("mint_hospital_tile", Color(0.56, 0.62, 0.59), 0.76) as StandardMaterial3D
-			var cross_red := mk_mat.call("", Color(0.52, 0.13, 0.12), 0.55) as StandardMaterial3D
+			var mint := mk_mat.call("mint_hospital_tile", Color(0.42, 0.48, 0.46), 0.80) as StandardMaterial3D
+			var cross_red := mk_mat.call("photo_red_enamel_metal", Color(0.68, 0.48, 0.46), 0.62) as StandardMaterial3D
+			var h_cream := mk_mat.call("photo_cream_plaster", Color(0.66, 0.64, 0.60), 0.86) as StandardMaterial3D
 			add_box.call(holder, "WardFront", Vector3(7.6, 4.0, 2.8), Vector3(0.0, 2.0, -1.8), mint)
+			add_box.call(holder, "WardCornice", Vector3(7.85, 0.24, 3.05), Vector3(0.0, 4.02, -1.8), h_cream)
+			for wx: float in [-2.8, 2.8]:
+				add_box.call(holder, "WardWinFrame", Vector3(1.12, 1.44, 0.08), Vector3(wx, 2.25, -0.38), h_cream)
+				add_box.call(holder, "WardWinGlass", Vector3(0.94, 1.26, 0.05), Vector3(wx, 2.25, -0.35), dark_glass)
 			add_box.call(holder, "AmbulanceCanopy", Vector3(4.8, 0.26, 3.4), Vector3(0.0, 2.95, 0.9), concrete)
 			for cx: float in [-2.1, 2.1]:
 				add_box.call(holder, "CanopyCol", Vector3(0.24, 2.9, 0.24), Vector3(cx, 1.45, 2.35), concrete)

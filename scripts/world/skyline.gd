@@ -59,12 +59,12 @@ const OPEN_Y := 1.52
 ## One coherent 1K triplet per district, not three material passes per wall.
 ## Profile: set, repeats per metre, mortar strength, institutional limewash. The cracked_concrete set is paving slabs: it belongs on the ground.
 const FABRIC := {
-	&"suburbs": ["wood_siding", 0.42, 0.0, 0.04],
+	&"suburbs": ["photo_sage_siding", 0.42, 0.0, 0.04],
 	&"residential": ["panel_facade", 0.31, 1.0, 0.25],
 	&"park": ["painted_brick", 0.46, 0.12, 0.28],
 	&"school": ["red_brick_school", 0.40, 0.06, 0.08],
 	&"hospital": ["mint_hospital_tile", 0.34, 0.14, 0.06],
-	&"gas_station": ["panel_facade", 0.36, 0.42, 0.16],
+	&"gas_station": ["photo_cream_plaster", 0.36, 0.22, 0.16],
 	&"police": ["slate_stone", 0.34, 0.18, 0.02],
 	&"warehouses": ["corrugated_steel", 0.38, 0.0, 0.0],
 	&"industrial": ["factory_soot_brick", 0.36, 0.04, 0.0],

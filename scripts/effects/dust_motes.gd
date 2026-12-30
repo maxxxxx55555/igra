@@ -32,6 +32,7 @@ var _timer: float = 0.0
 func _ready() -> void:
 	EventBus.settings_changed.connect(_settings_changed)
 	_sync_quality()
+	add_child(preload("res://scripts/effects/em_ash_motes.gd").new())
 
 func _exit_tree() -> void:
 	if is_instance_valid(EventBus) and EventBus.settings_changed.is_connected(_settings_changed):

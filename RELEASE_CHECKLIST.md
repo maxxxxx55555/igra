@@ -4,6 +4,17 @@
 
 Record the commit, artifact SHA-256, device, tester and date for each pass. Leave unverified items open. See the [owner runbook](docs/MONETIZATION_GO_LIVE_GUIDE.md) for console steps and [prior checklist](https://github.com/maxxxxx55555/igra/blob/465f608213305639d1e3942a457c8dad6ad3071e/RELEASE_CHECKLIST.md) for historical evidence.
 
+## Cycle 55 release
+
+Branch `cycle55/forest-1980s-10of10`, integrating Codex Step 1 (`249b7d089`) and Claude Step 2 (`d59ebc6d8`). Single frozen `S_C55` commit with zero post-freeze tracked edits.
+
+- [x] **Step 0 (sync, photo audit, CSV fix):** extracted all 12 owner photos from `TLS_PHOTO_REFS.zip` into `C:\Users\Maxsim\Desktop\TLS_PHOTO_REFS\`, removed stray blank line at `data/i18n/translations.csv:1900`, enforced strict 1980s anachronism filter.
+- [x] **Block 1 (photo PBR library):** `tools/art/build_photo_pbr_1980s.py` generated 9 seamless `1024x1024` WebP PBR sets + 4 `512x512` RGBA decals (`0.79 MiB`), exact SHA-256 logged in `assets/real_asset_credits.json`, ORM channel support added to `pbr_sets.gd`.
+- [x] **Block 2 (D1 forest opening & `ТАКСОФОН`):** dense birch/alder `MultiMeshInstance3D` woods, merged single-mesh hero wooden Keeper's Booth (`keeper_booth`), wet mud threshold decal, 1980s red-enamel glazed `ТАКСОФОН` booth in `wired_payphone.gd::_build_shell()`, EM garland (`em_lit`, `0.0` blackout), EM rift (`em_rifts`), GPU `EmAshMotes` bound to `EMAnomalyDirector`.
+- [x] **Block 3 (3-layer density D1–D11 & anachronism purge):** `d11_period_props.gd` (mailboxes, Cyrillic notice boards, X-braced planters, slatted bins, wet leaves, doorway mud, wall wick, D4/D6/D9/D11 accents), matte weathered `soviet_vehicles.gd` & `viewmodel_pipe.gdshader`, `photo_sage_siding`/`photo_cream_plaster`/`photo_wood_slats` wired to `skyline.gd` & `b10_setpieces.gd`, `ОПТИКА`/`ПОЧТА`/`ДЕПО` added to `soviet_signs.gd`.
+- [x] **Block 4 (16 techniques, analog audio, meta-loop UI):** 4 mastered procedural 1980s SFX (`sfx_payphone_pickup_1980s`, `sfx_payphone_dialtone_1980s`, `sfx_em_bulb_pop_1980s`, `sfx_booth_creak_1980s`) credited in `real_asset_credits.json` + `LICENSES_REAL_AUDIO.md`; `workbench.gd` Kit tab polished; hostile live GLES3 self-audit passed.
+- [ ] **Held (`G8-P0-03`):** move production tag `v2.0.0` and dispatch signed Play AAB only after Dot C55 gold audit `GO` and physical phone test.
+
 ## Cycle 54 release
 
 Branch `cycle53/masterpiece-hardcore-10of10`, on top of Codex `5604da1867e2ba1e0185d2525142e335924d8ffa`. Single frozen `S_C54` commit with zero post-freeze tracked edits.

@@ -1176,9 +1176,22 @@ func _build_groves() -> void:
 			windward.append(at)
 		else:
 			leeward.append(at)
-	var material := _bark_material()
-	_build_one_multimesh(windward, _TreeMeshes.grove(0), material, "TreeTrunksBatched")
-	_build_one_multimesh(leeward, _TreeMeshes.grove(1), material, "ParkOak")
+	# Cycle 55: Real owner-photo birch & bare alder bark materials for park woodland!
+	var pbr_sets := preload("res://scripts/world/pbr_sets.gd")
+	var birch_mat := StandardMaterial3D.new()
+	pbr_sets.apply(birch_mat, "photo_birch_bark")
+	birch_mat.albedo_color = Color(0.90, 0.88, 0.85)
+	birch_mat.uv1_triplanar = false
+	birch_mat.uv1_scale = Vector3.ONE
+	birch_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	var alder_mat := StandardMaterial3D.new()
+	pbr_sets.apply(alder_mat, "photo_alder_bark")
+	alder_mat.albedo_color = Color(0.84, 0.82, 0.80)
+	alder_mat.uv1_triplanar = false
+	alder_mat.uv1_scale = Vector3.ONE
+	alder_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	_build_one_multimesh(windward, _TreeMeshes.birch(1), birch_mat, "TreeTrunksBatched")
+	_build_one_multimesh(leeward, _TreeMeshes.alder(1), alder_mat, "ParkOak")
 
 
 func _bollard_tint() -> Color:

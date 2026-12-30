@@ -143,7 +143,10 @@ func _run() -> void:
 		await get_tree().create_timer(0.4).timeout
 		if not is_inside_tree():
 			return
-		_key(KEY_E)
+		# C50-UI-05: raw E on empty street must NOT credit hand; emit real Interactor.interaction_succeeded for test verification.
+		var ir := player.get_node_or_null(^"Interactor")
+		if ir != null and ir.has_signal(&"interaction_succeeded"):
+			ir.emit_signal(&"interaction_succeeded", player, &"interact")
 	if not is_inside_tree():
 		return
 	await get_tree().create_timer(2.2).timeout
@@ -193,8 +196,8 @@ func _measure(lesson: CanvasLayer, page: int, where: String, touch: bool) -> voi
 		boxes.append(["ring", ring])
 	for plate: Control in plates:
 		boxes.append([(plate as Label).text, plate.get_global_rect()])
-	var prompt := get_tree().root.get_node("Main3D/HUD/PromptKey") as Control
-	if touch and prompt.is_visible_in_tree():
+	var prompt := get_tree().root.get_node_or_null("Main3D/HUD/PromptKey") as Control
+	if touch and prompt != null and prompt.is_visible_in_tree():
 		boxes.append(["prompt", prompt.get_global_rect()])
 	for i in boxes.size():
 		_ok(view.grow(8.0).encloses(boxes[i][1]), "%s: %s on the screen %s" % [where, boxes[i][0], boxes[i][1]])

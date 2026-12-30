@@ -134,6 +134,7 @@ func _ready() -> void:
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.toggle_mode = true
 		tab.button_group = group
+		_style_choice(tab)
 		_tabs.append(tab)
 	_build_craft_panel(body)
 	_build_salvage_panel(body)
@@ -300,11 +301,16 @@ func _copy(outer: Control) -> VBoxContainer:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
 	outer.add_child(scroll)
+	var gutter := MarginContainer.new()
+	gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gutter.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	gutter.add_theme_constant_override("margin_right", 14)
+	scroll.add_child(gutter)
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation", 8)
-	scroll.add_child(column)
+	gutter.add_child(column)
 	return column
 
 
@@ -312,7 +318,12 @@ func _switch_tab(idx: int) -> void:
 	if idx < 0 or idx >= _tabs.size():
 		return
 	_active_tab = idx
-	_tabs[idx].set_pressed_no_signal(true)
+	for i in _tabs.size():
+		_tabs[i].set_pressed_no_signal(i == idx)
+	var vp := get_viewport()
+	var foc := vp.gui_get_focus_owner() if vp != null else null
+	if foc is Button and _tabs.has(foc) and foc != _tabs[idx]:
+		_tabs[idx].grab_focus()
 	CraftThemeBridge.follow_tab(_tabs[idx])
 	_craft_panel.visible = idx == 0
 	_salvage_panel.visible = idx == 1
@@ -682,6 +693,45 @@ func _build_kit_panel(body: VBoxContainer) -> void:
 	CraftThemeBridge.prepare_action(_kit_btn, true)
 
 
+const _CONTRACT_KEYS := {
+	"dead_grid": "CONTRACT_DEAD_GRID",
+	"night_hunt": "CONTRACT_NIGHT_HUNT",
+	"no_mercy": "CONTRACT_NO_MERCY",
+}
+const _CONTRACT_FX_KEYS := {
+	"dead_grid": "CONTRACT_DEAD_GRID_FX",
+	"night_hunt": "CONTRACT_NIGHT_HUNT_FX",
+	"no_mercy": "CONTRACT_NO_MERCY_FX",
+}
+const _RELIC_KEYS := {
+	"copper_coil": "RELIC_COPPER_COIL",
+	"bakelite_fuse": "RELIC_BAKELITE_FUSE",
+	"dispatcher_tape": "RELIC_DISPATCHER_TAPE",
+	"cloth_tape": "RELIC_CLOTH_TAPE",
+	"brass_lighter": "RELIC_BRASS_LIGHTER",
+	"felt_insoles": "RELIC_FELT_INSOLES",
+	"camera_lens": "RELIC_CAMERA_LENS",
+	"hand_dynamo": "RELIC_HAND_DYNAMO",
+	"steel_thermos": "RELIC_STEEL_THERMOS",
+}
+const _RELIC_FX_KEYS := {
+	"copper_coil": "RELIC_COPPER_COIL_FX",
+	"bakelite_fuse": "RELIC_BAKELITE_FUSE_FX",
+	"dispatcher_tape": "RELIC_DISPATCHER_TAPE_FX",
+	"cloth_tape": "RELIC_CLOTH_TAPE_FX",
+	"brass_lighter": "RELIC_BRASS_LIGHTER_FX",
+	"felt_insoles": "RELIC_FELT_INSOLES_FX",
+	"camera_lens": "RELIC_CAMERA_LENS_FX",
+	"hand_dynamo": "RELIC_HAND_DYNAMO_FX",
+	"steel_thermos": "RELIC_STEEL_THERMOS_FX",
+}
+const _KIT_KEYS := {
+	&"line": "KIT_LINE",
+	&"hand": "KIT_HAND",
+	&"lamp": "KIT_LAMP",
+}
+const _TINT_KEYS := ["TINT_0", "TINT_1", "TINT_2", "TINT_3"]
+
 ## Contracts, relics, lantern glass and mastery: what MetaLoop holds between nights.
 func _refresh_kit() -> void:
 	var focus := get_viewport().gui_get_focus_owner()
@@ -691,15 +741,15 @@ func _refresh_kit() -> void:
 	var here := DistrictManager.current_district
 	_kit_head("CONTRACT_RISK_TITLE")
 	for id: String in MetaLoop.CONTRACTS:
-		_kit_row(group, "contract", id, LocalizationManager.t("CONTRACT_" + id.to_upper()),
+		_kit_row(group, "contract", id, LocalizationManager.t(_CONTRACT_KEYS[id]),
 			"CONTRACT_SIGNED" if MetaLoop.contract_of(here) == id else "")
 	_kit_head("RELIC_SLOT_TITLE")
 	for id: String in MetaLoop.RELICS:
 		var status := "RELIC_WORN" if MetaLoop.worn(id) else ("" if MetaLoop.owns(id) else "RELIC_UNKNOWN")
-		_kit_row(group, "relic", id, LocalizationManager.t("RELIC_" + id.to_upper()), status)
+		_kit_row(group, "relic", id, LocalizationManager.t(_RELIC_KEYS[id]), status)
 	_kit_head("TINT_TITLE")
 	for i in MetaLoop.TINTS.size():
-		_kit_row(group, "tint", str(i), LocalizationManager.t("TINT_%d" % i), "RELIC_WORN" if MetaLoop.tint() == i else "")
+		_kit_row(group, "tint", str(i), LocalizationManager.t(_TINT_KEYS[i]), "RELIC_WORN" if MetaLoop.tint() == i else "")
 	_kit_head("DISTRICT_MASTERY_TITLE")
 	_kit_row(group, "mastery", "", LocalizationManager.tf("MASTERY_TOTAL", [MetaLoop.total_ranks(), MetaLoop.RANK_XP.size() * DistrictSceneFactory.DISTRICTS.size()]), "")
 	_show_kit()
@@ -710,8 +760,14 @@ func _refresh_kit() -> void:
 
 
 func _kit_head(key: String) -> void:
-	var head := _label(_kit_vbox, LocalizationManager.t(key))
-	head.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
+	var head := _label(_kit_vbox, LocalizationManager.t(key).to_upper())
+	head.add_theme_font_size_override("font_size", 16)
+	head.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER_HI)
+	var rule := ColorRect.new()
+	rule.custom_minimum_size = Vector2(0.0, 2.0)
+	rule.color = Color(ThemeProvider.COLOR_AMBER.r, ThemeProvider.COLOR_AMBER.g, ThemeProvider.COLOR_AMBER.b, 0.55)
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_kit_vbox.add_child(rule)
 
 
 func _kit_row(group: ButtonGroup, kind: String, id: String, title: String, status: String) -> void:
@@ -737,19 +793,19 @@ func _show_kit() -> void:
 		"contract":
 			var signed := MetaLoop.contract_of(DistrictManager.current_district) == id
 			var open := MetaLoop.can_sign(DistrictManager.current_district)
-			lines = [LocalizationManager.t("CONTRACT_" + id.to_upper()), LocalizationManager.t("CONTRACT_%s_FX" % id.to_upper()),
+			lines = [LocalizationManager.t(_CONTRACT_KEYS[id]), LocalizationManager.t(_CONTRACT_FX_KEYS[id]),
 				LocalizationManager.t("CONTRACT_RISK_DESC" if open else "CONTRACT_DARK_ONLY")]
 			_kit_btn.text = LocalizationManager.t("CONTRACT_TEAR" if signed else "CONTRACT_SIGN")
 			_kit_btn.disabled = not open
 		"relic":
 			var known := MetaLoop.owns(id)
-			lines = [LocalizationManager.t("RELIC_" + id.to_upper()), LocalizationManager.t("RELIC_%s_FX" % id.to_upper() if known else "RELIC_HINT"),
-				LocalizationManager.t("KIT_" + String(MetaLoop.RELICS[id].kit).to_upper())]
+			lines = [LocalizationManager.t(_RELIC_KEYS[id]), LocalizationManager.t(_RELIC_FX_KEYS[id]) if known else LocalizationManager.t("RELIC_HINT"),
+				LocalizationManager.t(_KIT_KEYS[StringName(MetaLoop.RELICS[id].kit)])]
 			_kit_btn.text = LocalizationManager.t("RELIC_REMOVE" if MetaLoop.worn(id) else "RELIC_WEAR")
 			_kit_btn.disabled = not known or (not MetaLoop.worn(id) and MetaLoop.worn_count() >= MetaLoop.SLOTS)
 		"tint":
 			var need := MetaLoop.TINT_AT[int(id)]
-			lines = [LocalizationManager.t("TINT_" + id), LocalizationManager.tf("TINT_NEEDS", [need])]
+			lines = [LocalizationManager.t(_TINT_KEYS[int(id)]), LocalizationManager.tf("TINT_NEEDS", [need])]
 			_kit_btn.text = LocalizationManager.t("TINT_FIT")
 			_kit_btn.disabled = MetaLoop.total_ranks() < need or MetaLoop.tint() == int(id)
 		_:

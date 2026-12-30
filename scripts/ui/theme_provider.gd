@@ -225,18 +225,25 @@ static func build_theme() -> Theme:
 	theme.set_stylebox("background", "ProgressBar", pb_bg)
 	theme.set_stylebox("fill", "ProgressBar", pb_fill)
 
-	# The drag lane remains 48 px. Only its centered 4 px spine of worn brass is painted.
+	# The drag lane remains 48 px. Paint a slim 4 px worn-brass spine right-aligned near the panel edge.
 	for axis: StringName in [&"VScrollBar", &"HScrollBar"]:
-		var ink := {&"scroll": COLOR_IRON, &"scroll_focus": COLOR_BORDER, &"grabber": COLOR_BRASS_WORN,
+		var ink := {&"scroll": Color(COLOR_IRON, 0.42), &"scroll_focus": COLOR_BORDER, &"grabber": COLOR_BRASS_WORN,
 			&"grabber_highlight": COLOR_AMBER_DIM, &"grabber_pressed": COLOR_AMBER}
 		for state: StringName in ink:
 			var rail := StyleBoxFlat.new()
 			rail.bg_color = ink[state]
 			rail.set_corner_radius_all(2)
 			rail.set_content_margin_all(SCROLLBAR_MARGIN)
-			for side: int in ([SIDE_LEFT, SIDE_RIGHT] if axis == &"VScrollBar" else [SIDE_TOP, SIDE_BOTTOM]):
-				rail.set_content_margin(side, 24.0)
-				rail.set_expand_margin(side, -22.0)
+			if axis == &"VScrollBar":
+				rail.content_margin_left = 40.0
+				rail.content_margin_right = 8.0
+				rail.expand_margin_left = -38.0
+				rail.expand_margin_right = -6.0
+			else:
+				rail.content_margin_top = 40.0
+				rail.content_margin_bottom = 8.0
+				rail.expand_margin_top = -38.0
+				rail.expand_margin_bottom = -6.0
 			theme.set_stylebox(state, axis, rail)
 	for state: StringName in [&"slider", &"grabber_area", &"grabber_area_highlight"]:
 		var track := StyleBoxFlat.new()

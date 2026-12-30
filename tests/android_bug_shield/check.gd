@@ -186,7 +186,7 @@ func _inspect(screen: Control, label: String, expand_codex: bool = false) -> voi
 				(buttons[0] as Button).pressed.emit()
 		if label == "workbench" and is_instance_valid(screen):
 			var buttons: Array = screen.get("_tabs")
-			if _require(buttons.size() == 2, "missing Workbench tabs"):
+			if _require(buttons.size() == 3, "missing Workbench tabs"):
 				(buttons[1] as Button).pressed.emit()
 				await _wait_for_layout()
 				if not is_instance_valid(screen):
@@ -194,6 +194,13 @@ func _inspect(screen: Control, label: String, expand_codex: bool = false) -> voi
 					continue
 				_require(screen.get("_active_tab") == 1, "missing Salvage page")
 				await _touch.inspect(screen.get("_salvage_panel"), "salvage/" + lang, false)
+				(buttons[2] as Button).pressed.emit()
+				await _wait_for_layout()
+				if not is_instance_valid(screen):
+					_require(false, "Workbench disappeared")
+					continue
+				_require(screen.get("_active_tab") == 2, "missing Kit page")
+				await _touch.inspect(screen.get("_kit_panel"), "kit/" + lang, false)
 				(buttons[0] as Button).pressed.emit()
 		if label == "settings" and is_instance_valid(screen):
 			# Locale changes rebuild every page. Visit each after layout,

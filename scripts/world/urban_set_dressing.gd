@@ -196,6 +196,8 @@ func _merge_into(node_name: String, kind: String, xforms: Array[Transform3D]) ->
 		mmi.visibility_range_end = 38.0 + mm.get_aabb().size.length() * 0.5
 
 func _blocked(at: Vector2, clear: Array[Vector2]) -> bool:
+	if at.distance_to(Vector2(-8.0, -8.0)) < 3.2:
+		return true
 	for other in clear:
 		if at.distance_to(other) < KEEP_CLEAR_M:
 			return true
@@ -461,11 +463,19 @@ func _mesh(kind: String) -> ArrayMesh:
 			p.append(_Parts.part(&"box", Vector3(0.64, 0.14, 0.19), Vector3(-0.36, 0.07, 0.42), Vector3(0, 8, 3)))
 			p.append(_Parts.part(&"box", Vector3(0.18, 0.06, 0.12), Vector3(0.16, 0.03, 0.46), Vector3(0, -19, 0)))
 		"shrub":
-			for i in 5:
-				var angle: float = float(i) / 5.0 * TAU
-				p.append(_Parts.part(&"cyl", Vector3(0.02, 0.9, 0.035),
-					Vector3(cos(angle) * 0.18, 0.45, sin(angle) * 0.18), Vector3(18, rad_to_deg(angle), 0)))
-			p.append(_Parts.part(&"cyl", Vector3(0.035, 0.55, 0.05), Vector3(0, 0.28, 0)))
+			# Low irregular winter bramble twig cluster grounded tight to earth (zero bowling-pin V-sticks).
+			for i in 7:
+				var angle: float = float(i) / 7.0 * TAU + sin(float(i) * 2.3) * 0.28
+				var tilt: float = 34.0 + float(i % 3) * 14.0
+				var reach: float = 0.10 + float(i % 2) * 0.07
+				var h_twig: float = 0.38 + float(i % 3) * 0.10
+				p.append(_Parts.part(&"cyl", Vector3(0.011, h_twig, 0.020),
+					Vector3(cos(angle) * reach, h_twig * 0.36, sin(angle) * reach), Vector3(tilt, rad_to_deg(angle), 0)))
+				if i % 2 == 0:
+					p.append(_Parts.part(&"cyl", Vector3(0.008, h_twig * 0.62, 0.014),
+						Vector3(cos(angle + 0.55) * (reach + 0.10), h_twig * 0.46, sin(angle + 0.55) * (reach + 0.10)),
+						Vector3(tilt + 18.0, rad_to_deg(angle + 0.7), 0)))
+			p.append(_Parts.part(&"cyl", Vector3(0.016, 0.26, 0.026), Vector3(0, 0.12, 0)))
 	var built := _Parts.build(p)
 	_mesh_cache[kind] = built
 	return built

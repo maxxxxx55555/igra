@@ -6,6 +6,25 @@
 
 Android version `2.0.0` · `versionCode 21`.
 
+### Cycle 55 changes (1980s Photo-Derived PBR Library, D1 Forest Opening & `ТАКСОФОН`, 3-Layer Density D1–D11, Analog Audio & Meta-Loop)
+
+- **Block 1 — Real-Life Owner-Photo PBR Library (`tools/art/build_photo_pbr_1980s.py`, `assets/real_asset_credits.json`):**
+  - Extracted 9 seamless `1024x1024` WebP PBR texture sets (`_albedo`, `_normal`, `_rough`, `_orm`) + 4 `512x512` RGBA wear decals strictly from clean, logo-free patches of owner-shot `TLS_PHOTO_REFS` (`0.79 MiB` total, 0 copyright risk, exact SHA-256 logged): `photo_wood_slats`, `photo_birch_bark`, `photo_alder_bark`, `photo_wet_brick`, `photo_mud_earth`, `photo_sage_siding`, `photo_cream_plaster`, `photo_red_enamel_metal`, `photo_cast_iron`, plus `photo_decal_mud_threshold`, `photo_decal_wet_leaves`, `photo_decal_wall_wick`, and `photo_decal_poster_1980s` (`ОБЪЯВЛЕНИЕ / ГОРСВЕТ • 1984 / ДЕПО № 3 / ТАКСОФОН`).
+  - Enforced hard 1980s anachronism filter: ZERO modern logos, ZERO `"GUESS"`, ZERO `"Аутлет Внуково"`, ZERO QR codes, ZERO `"-70"`, ZERO English `"TELEPHONE"`.
+  - Wired full ORM (`AO`/`Roughness`/`Metallic`) channel binding in `scripts/world/pbr_sets.gd`.
+- **Block 2 — Unforgettable D1 (`suburbs`) Forest Opening (`d1_forest_outskirts.gd`, `wired_payphone.gd`, `em_ash_motes.gd`, `tree_meshes.gd`):**
+  - Added dense multi-layer crooked birch & bare alder woodland (`MultiMeshInstance3D`, 2 draws, 0 X-quads, real owner-photo bark textures), root contact shadows, fallen wet leaves, and low ground mist (`ForestMistMM`, 1 draw).
+  - Built hero wooden Keeper's Booth (group `&"keeper_booth"`, merged single multi-surface `ArrayMesh` for mobile/desktop budget): vertical timber slats, overhanging dark roof fascia + rafters, matte dark steel door, recessed framed windows, slatted bin w/ liner, wooden/iron park bench, X-braced planter w/ tiered winter spruce, peeling Cyrillic flyers, and wet mud/bootprint threshold decal.
+  - Upgraded `wired_payphone.gd::_build_shell()` across ALL 11 districts into a detailed 1980s Soviet red-enamel glazed **`ТАКСОФОН`** booth (3×4 mullions, dusty glass, interior AMT-69 payphone box w/ rotary dial, coin slot & coiled handset cord, Cyrillic enamel headers, `0` blackout emission).
+  - Added physical catenary warm-bulb EM garland trail (`garland_bulb.gdshader`, `em_lit`, 0 per-bulb lights, `0.0` in blackout), forest-edge EM Rift marker (`em_rifts`), and GPU `EmAshMotes` strictly driven by `EMAnomalyDirector.ash_visible` and `anomaly_density`.
+- **Block 3 — Lifelike 3-Layer 1980s World Density Across ALL 11 Districts (`d11_period_props.gd`, `district_dressing.gd`, `soviet_vehicles.gd`, `soviet_signs.gd`, `skyline.gd`, `b10_setpieces.gd`, `street_props.gd`):**
+  - Populated D1–D11 corridor-safely (`>= 1.4 m` pedestrian clearance, `60/60` curbs) with Soviet slate-blue mailboxes, wooden notice boards with peeling Cyrillic flyers, X-braced planters with dark winter evergreens, slatted bins, curb-edge wet leaves, doorway mud decals, wall-base wick stains, analog mechanical dial fuel pumps (`D6`), schoolyard benches (`D4`), red cast-iron wheel valves (`D9`/`D11`), and muted `photo_sage_siding`/`photo_cream_plaster`/`photo_wood_slats` facades.
+  - Upgraded `soviet_vehicles.gd` to matte weathered oxidized Soviet automotive enamel (eliminating blinding white sedan/van flashlight blowouts) and darkened `viewmodel_pipe.gdshader` to gritty oily Soviet steel/canvas.
+  - Removed stray blank CSV row at `data/i18n/translations.csv:1900` so `project_gate` passes cleanly.
+- **Block 4 — 16 Techniques, 1980s Analog Horror Audio & Cohesive Meta-Loop UI:**
+  - Added 4 mastered mono 48 kHz Ogg Vorbis 1980s analog SFX (`sfx_payphone_pickup_1980s.ogg`, `sfx_payphone_dialtone_1980s.ogg`, `sfx_em_bulb_pop_1980s.ogg`, `sfx_booth_creak_1980s.ogg`), logged SHA-256 in `assets/real_asset_credits.json` & `assets/audio/LICENSES_REAL_AUDIO.md`, strictly respecting `<= 24` voices and `0` hum.
+  - Polished `workbench.gd` (`WORKBENCH_KIT` tab: Blackout Contracts, 3-Slot Analog Relics, Lantern Glass, District Mastery) with amber uppercase stencil rules (`>= 48 px` touch targets, `>= 16 px` text).
+
 ### Cycle 54 changes (All-in-One 10/10 Masterpiece: Atomic Blackout, 24-Voice Cap, 60/60 Curbs, First-Route 11-District Identity, 10/10 Audio & Store Art, Desktop p95 <= 20 ms)
 
 - **Atomic Blackout, Audio Cap, Physics & Destructibles (Block 1):**
