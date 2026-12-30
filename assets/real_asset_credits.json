@@ -3182,6 +3182,202 @@
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactBell_heavy_000.ogg",
     "source_sha256": "94b8bb5f2d43ab65e4bcc32b28562416e9bc2c51d9fd4be1e333660ee52f977f"
   },
+  "assets/models/period_1980s/fuel_pump_1980s.glb": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Low-poly model with named material slots, modelled by script and exported from Blender 5.3.1.",
+    "sha256": "0c862dbeb662cd42c339256eb680432c5ae5ba93ea08656bcafd212e592f6824",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/fuel_pump_1980s_albedo.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. albedo map baked in Blender 5.3.1 Cycles from the high-poly version of the same model.",
+    "sha256": "9037b9095a32868711b0d04fa78ba793fe6034f332923b9ef7cb4eec73cb969e",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/fuel_pump_1980s_normal.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. normal map baked in Blender 5.3.1 Cycles from the high-poly version of the same model.",
+    "sha256": "747f21852eadca3f1c96c65651dbf2e9c62a86fafc47b65fb380954a031c3576",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/fuel_pump_1980s_orm.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. orm map baked in Blender 5.3.1 Cycles from the high-poly version of the same model.",
+    "sha256": "c27f3cfea3bc6f68f121d5dfce328eff0592bdb9c2b935d71141688b3ff5ffe7",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/mailbox_pochta_1980s.glb": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Low-poly model with named material slots, modelled by script and exported from Blender 5.3.1.",
+    "sha256": "1b97885e4c18849954e20be979c26a67f17c9539787a3e7c614f6001a8a5226a",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/mailbox_pochta_1980s_albedo.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. albedo map baked in Blender 5.3.1 Cycles from the high-poly version of the same model.",
+    "sha256": "23b3d9d05e2e51d1408f6ca8a47c4a9bfec365c14e24af0bc5f12db9df99cde6",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/mailbox_pochta_1980s_normal.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. normal map baked in Blender 5.3.1 Cycles from the high-poly version of the same model.",
+    "sha256": "b738e8d47064226e6b31a1034ee51cf0d40b86e454c617b4c8e88d5ed833bc75",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/mailbox_pochta_1980s_orm.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. orm map baked in Blender 5.3.1 Cycles from the high-poly version of the same model.",
+    "sha256": "fadeb296dba5bd7abf8d41ffd4471a4c96aa2e4e943f3afa15e608df32100823",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/soviet_sedan_1980s.glb": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Low-poly model with named material slots, modelled by script and exported from Blender 5.3.1.",
+    "sha256": "4aba70da405b2669608d02e5c7f882971507f927cefb550ddff4dd4b29c53687",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/soviet_sedan_1980s_albedo.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. albedo map baked in Blender 5.3.1 Cycles from the high-poly version of the same model.",
+    "sha256": "dca25f79ce384cac56c65da77c4dd73283b1ffc8d8bac29f8594d102876ef11d",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/soviet_sedan_1980s_normal.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. normal map baked in Blender 5.3.1 Cycles from the high-poly version of the same model.",
+    "sha256": "d5d696466db7bd21063f1c0fae29a7c045880fe73855b8da1ea36a14fa495cae",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/soviet_sedan_1980s_orm.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. orm map baked in Blender 5.3.1 Cycles from the high-poly version of the same model.",
+    "sha256": "1c29629207432d431cdf966b2b255e062084df1e17d3acfaa7ae0e2e3a9765ad",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/soviet_van_1980s.glb": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Low-poly model with named material slots, modelled by script and exported from Blender 5.3.1.",
+    "sha256": "5b95c62882c9696159fab3735049a62549926ea39d18ae94e2cb2433b9bcf604",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/soviet_van_1980s_albedo.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. albedo map baked in Blender 5.3.1 Cycles from the high-poly version of the same model.",
+    "sha256": "d88d28e5b839f47a64ed24c30ab6453c6a0fc033e9b2205985477abddd91d5f2",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/soviet_van_1980s_normal.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. normal map baked in Blender 5.3.1 Cycles from the high-poly version of the same model.",
+    "sha256": "cf80e1225805636e23e7eb55e8ecbcfc22ab101e99cbf217a3ad6032416f779c",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/soviet_van_1980s_orm.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. orm map baked in Blender 5.3.1 Cycles from the high-poly version of the same model.",
+    "sha256": "2efb9ad0753ee3722c2c4a41091030918777f14aeacc9ebee741a09aea83bed3",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/spruce_planter_1980s.glb": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Low-poly model with named material slots, modelled by script and exported from Blender 5.3.1.",
+    "sha256": "2229958752f07a987c32344f6c2b9de6abce95e62d611cfb463235c0b76e4929",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/spruce_planter_1980s_albedo.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. albedo map baked in Blender 5.3.1 Cycles from the high-poly version of the same model.",
+    "sha256": "edd4f5fff8e2ef497bf007df3fa90c9ec6ed663e137d8097227b8a08bbc0392d",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/spruce_planter_1980s_normal.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. normal map baked in Blender 5.3.1 Cycles from the high-poly version of the same model.",
+    "sha256": "004e85a00e3d9084c3f8866d48d6e149976f99e9ab6b1dd2378b8f5c67683191",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/spruce_planter_1980s_orm.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. orm map baked in Blender 5.3.1 Cycles from the high-poly version of the same model.",
+    "sha256": "ca4469207e56308622c38848c104215f18a34e49c17b52fcddf39fd91bb030c1",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/taksofon_1980s.glb": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Low-poly model with named material slots, modelled by script and exported from Blender 5.3.1.",
+    "sha256": "9b8e069d31652b0886b9ab0afd1012e2bcde28c657e8dde4db0c44c9d39b09c7",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/taksofon_1980s_albedo.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. albedo map baked in Blender 5.3.1 Cycles from the high-poly version of the same model.",
+    "sha256": "ddd480020c0491552efe1156d07c37053926256eff894701759e86c0e79cc374",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/taksofon_1980s_normal.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. normal map baked in Blender 5.3.1 Cycles from the high-poly version of the same model.",
+    "sha256": "27cda56547c338acda1572ae3e5a3f2255dac1305a45902f4186d33c4d20166c",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/taksofon_1980s_orm.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. orm map baked in Blender 5.3.1 Cycles from the high-poly version of the same model.",
+    "sha256": "7a177992b958c4594ba24efb42c778606dab6a32d7c18eb5e0d43e2e79102d80",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/valve_wheel_1980s.glb": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Low-poly model with named material slots, modelled by script and exported from Blender 5.3.1.",
+    "sha256": "8d435c4f889997f43d11e318d54de8c6abc7103e97af48da83b64cdba1c6ae0b",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/valve_wheel_1980s_albedo.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. albedo map baked in Blender 5.3.1 Cycles from the high-poly version of the same model.",
+    "sha256": "749316f4dbbc24ddd52e182f7bc9dbaa8a6d106b1773b1eb5c8a73bdf5755d58",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/valve_wheel_1980s_normal.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. normal map baked in Blender 5.3.1 Cycles from the high-poly version of the same model.",
+    "sha256": "f2d61d844b7f82c26167e2edd3acf5eb5dc7b79ae0542fc1a07554bf110e26a1",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
+  "assets/models/period_1980s/valve_wheel_1980s_orm.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. orm map baked in Blender 5.3.1 Cycles from the high-poly version of the same model.",
+    "sha256": "efcc274c2f9f7025f8ccddc8af17c5cf11b110eaf3b6bac7b16f00349655803e",
+    "source": "tools/blender/build_hero_1980s.py"
+  },
   "assets/models/world_glb/barrel_metal.glb": {
     "ai_generated": false,
     "author": "Serhii Khromov",
@@ -3231,123 +3427,116 @@
     "source_sha256": "c4ea47fac37660850c2753d5192e78c4987c1155d0736ff96ce154399e4b9ced"
   },
   "assets/textures/pbr/photo_alder_bark_albedo.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless albedo map (wet dark furrowed winter alder bark) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "8fcbe2164a82b8bd488c0e04707db136851b358d1a9c981869772677193bd3e6",
-    "source": "09_park_bench_bin_trees.jpg (sha256:cf418479cb03)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless albedo map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "9d849439186e206ac66cf048ae85d4afd219ed3f6f278ab0adf50c3925d57852",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
+  },
+  "assets/textures/pbr/photo_alder_bark_height.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless height map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "806e48b950958fdaff368c15b879405a245cbd7737539ba400e62664032c06b8",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_alder_bark_normal.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless normal map (wet dark furrowed winter alder bark) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "60fda966448a2d8f1a3597531de3f36eada2f59756b7cf72fba93d417c90f2a2",
-    "source": "09_park_bench_bin_trees.jpg (sha256:cf418479cb03)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless normal map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "d98480ecf8d3be26bdce220c7145bc0513889f738dbb2a1ab915c831efdb0f08",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_alder_bark_orm.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless ORM (AO/Rough/Metal) map (wet dark furrowed winter alder bark) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "eb1654696de2e4f71f67923069870b31505c4e86d1b0176ccac656e3d3f6bef8",
-    "source": "09_park_bench_bin_trees.jpg (sha256:cf418479cb03)"
-  },
-  "assets/textures/pbr/photo_alder_bark_rough.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless roughness map (wet dark furrowed winter alder bark) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "07abf32f3eea097b8e2f4cd6d3aac4650c70182d8f54a8dbdc5955fda9203a2f",
-    "source": "09_park_bench_bin_trees.jpg (sha256:cf418479cb03)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless orm map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "1d66954800ca4ed65171e615f704c289e1a733e7d3e43fa515cef5b828856253",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_birch_bark_albedo.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless albedo map (real birch bark with dark horizontal lenticels) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "b1fec5ba9c6d6800c60343f63fa4f429f59b826f63faa2e09be06e5d2bf05d6d",
-    "source": "01_birch_forest.jpg (sha256:8f36620d5a31)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless albedo map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "1a6adc09e80efe4364fcf812328870b4050cbf1fda7f563dbba5b3d4dc2bc6cb",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
+  },
+  "assets/textures/pbr/photo_birch_bark_height.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless height map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "f883b964401237b6deb6465c2b59a26f51b8450e321ed3d97c2d5e654ab2378c",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_birch_bark_normal.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless normal map (real birch bark with dark horizontal lenticels) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "f3667359ff7449c12cff460b2710da57519bddd16ea2004e4de372586ab2655d",
-    "source": "01_birch_forest.jpg (sha256:8f36620d5a31)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless normal map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "82c36829cd96a970d7cfcb315ef0eab2005114c6e308b4c36f3ba96de2771da1",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_birch_bark_orm.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless ORM (AO/Rough/Metal) map (real birch bark with dark horizontal lenticels) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "67f5910c88c7c7b409b3b069a6e886eb4a71966235aa1fc6c41ebd3629be1478",
-    "source": "01_birch_forest.jpg (sha256:8f36620d5a31)"
-  },
-  "assets/textures/pbr/photo_birch_bark_rough.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless roughness map (real birch bark with dark horizontal lenticels) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "2d7245d856714980c857b2bb643dc3ceb58e3b8463324880922fda88ad5fade0",
-    "source": "01_birch_forest.jpg (sha256:8f36620d5a31)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless orm map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "76b832b61d864a2747644a9b47f07ea204b1d0ecc5d124924e8a9f5a8be8823e",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_cast_iron_albedo.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless albedo map (matte weathered cast iron and painted steel door) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "4518fe63be9971534ff3e7d1033f3662e84cefdbe6aed3dd5b8f279ffbdc56c6",
-    "source": "12_red_phonebooth_lamppost.jpg (sha256:9f6fc2ee3017), 10_wooden_booth_mud_threshold.jpg (sha256:e04c8751efa5)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless albedo map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "2013f1d78b9e660a436bce1abfbe962fee60191aa8e5bae26c474d9efabb7437",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_cast_iron_normal.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless normal map (matte weathered cast iron and painted steel door) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "a1314834afc48d48d52939ce730e1fbdd0364c1fc6159d6e5bd2dc4fbf4b2953",
-    "source": "12_red_phonebooth_lamppost.jpg (sha256:9f6fc2ee3017), 10_wooden_booth_mud_threshold.jpg (sha256:e04c8751efa5)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless normal map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "4a1daf793a684e5b4fe2f7b48a71a70df3be5908f6aca505f7923a765fcd59cd",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_cast_iron_orm.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless ORM (AO/Rough/Metal) map (matte weathered cast iron and painted steel door) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "c8d716d18f027a0bcc39db096971323f28515a80d02a0c95366301adf7946650",
-    "source": "12_red_phonebooth_lamppost.jpg (sha256:9f6fc2ee3017), 10_wooden_booth_mud_threshold.jpg (sha256:e04c8751efa5)"
-  },
-  "assets/textures/pbr/photo_cast_iron_rough.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless roughness map (matte weathered cast iron and painted steel door) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "0dfe215ec78cbefb6c17c245e7a29ff3caa60d59fdd0a819d1d09dcce310814e",
-    "source": "12_red_phonebooth_lamppost.jpg (sha256:9f6fc2ee3017), 10_wooden_booth_mud_threshold.jpg (sha256:e04c8751efa5)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless orm map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "d9f1541480aafc88d64ee3a1d5faa5b0bffe03f7c900c4157dd48d35376aed5d",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_cream_plaster_albedo.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless albedo map (aged cream-ochre weathered exterior plaster) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "9b13f4d2b1a8e69627452bfa94a20bede95072eb2dddf343fa28cd7cf41e1afc",
-    "source": "12_red_phonebooth_lamppost.jpg (sha256:9f6fc2ee3017)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless albedo map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "b08db8cef6e3a3ec20d053bdabac1863bf87fb7074e3701455a15da0b30b4376",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_cream_plaster_normal.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless normal map (aged cream-ochre weathered exterior plaster) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "4b62782916dfc6cdd10884ce9a7edc2fe19e9b16c267db8aa509aa5025dd5f59",
-    "source": "12_red_phonebooth_lamppost.jpg (sha256:9f6fc2ee3017)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless normal map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "6fd8d85376ad4e777360fbfe4505a76b11f749f3f34ab02c4f39f07a5280d269",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_cream_plaster_orm.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless ORM (AO/Rough/Metal) map (aged cream-ochre weathered exterior plaster) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "fad08ed27668551c203580a69fdf1e23a14331fa8386e7e6bb5444536f71981a",
-    "source": "12_red_phonebooth_lamppost.jpg (sha256:9f6fc2ee3017)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless orm map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "6db06f10d70c53f0a5452f8fbfe2900c9cf74adc4b07b775ab74691caeb672ec",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_cream_plaster_rough.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless roughness map (aged cream-ochre weathered exterior plaster) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "27a869e2311977ddda834dc177d557a67c496f11af691f8eeac50779423908b3",
-    "source": "12_red_phonebooth_lamppost.jpg (sha256:9f6fc2ee3017)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless rough map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "7c8e1be971fd0582e975731ba1a4ac0a7a13d391b2efbf252e74e3848f6b7a37",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_decal_mud_threshold.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk)",
-    "modifications": "Cycle 55 threshold wet mud & bootprint wear decal (512x512 RGBA).",
-    "sha256": "05f7c58c9e2b758ef07a76f6ec84c777b6a9c25ec52f2ae8908a6101c5c63eb0",
-    "source": "10_wooden_booth_mud_threshold.jpg (sha256:e04c8751efa5)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. RGBA decal baked in Blender 5.3.1 Cycles from modelled boot prints in mud.",
+    "sha256": "c82e4177799762557ef51083739bdda755b51fd1754ade6f67fe474bab8b69a7",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_decal_poster_1980s.webp": {
     "author": "Last Streetlight project",
@@ -3370,144 +3559,102 @@
     "sha256": "b1a6b3f6eda28dff8b75e3e68e7d73374d426e3092e3a527771eca0ad64b6d10",
     "source": "02_planter_thuja_siding.jpg (sha256:22fcbc3b3dd4)"
   },
-  "assets/textures/pbr/photo_mud_earth_albedo.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless albedo map (trampled wet forest mud and damp peat) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "dcb03aca4b8c4f2e0a94f517efd790445cb26566ce626d194f13160a63437c59",
-    "source": "10_wooden_booth_mud_threshold.jpg (sha256:e04c8751efa5)"
-  },
-  "assets/textures/pbr/photo_mud_earth_normal.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless normal map (trampled wet forest mud and damp peat) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "2d6a5493442082096282a83d7a06ccf1e47b77f6c71633ab41c5b7ca59ce81c2",
-    "source": "10_wooden_booth_mud_threshold.jpg (sha256:e04c8751efa5)"
-  },
-  "assets/textures/pbr/photo_mud_earth_orm.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless ORM (AO/Rough/Metal) map (trampled wet forest mud and damp peat) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "cd508e686645548dbdb6fa15c24952119918aa38adc4eb1e67f3ef255cd85a0d",
-    "source": "10_wooden_booth_mud_threshold.jpg (sha256:e04c8751efa5)"
-  },
-  "assets/textures/pbr/photo_mud_earth_rough.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless roughness map (trampled wet forest mud and damp peat) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "d7f09c952dab1001b7e241d591f2ba56a452540453db5a464e05035dd2d32c53",
-    "source": "10_wooden_booth_mud_threshold.jpg (sha256:e04c8751efa5)"
-  },
   "assets/textures/pbr/photo_red_enamel_metal_albedo.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless albedo map (worn matte oxidized red enamel metal (no English text)) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "cacabce620289651f11896ea3ef77d7eef001218b86b79e083d43e8e2b38c7a8",
-    "source": "12_red_phonebooth_lamppost.jpg (sha256:9f6fc2ee3017)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless albedo map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "cd814bcbdb786ad96103f42f202b6a34a05ed6b8e208dd3868bed8cb80142164",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_red_enamel_metal_normal.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless normal map (worn matte oxidized red enamel metal (no English text)) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "4c77b1ec378dc3dcbc697a2cdd9d0dd2e5a849a4c07661c8a769adf4c4ca7d54",
-    "source": "12_red_phonebooth_lamppost.jpg (sha256:9f6fc2ee3017)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless normal map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "a638f820b3dd163b37c5f952370e8a9166778cfa23630f431c7dc9e57f29a3d1",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_red_enamel_metal_orm.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless ORM (AO/Rough/Metal) map (worn matte oxidized red enamel metal (no English text)) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "c967840160f81cd0e57cf9e0b95709afcacaf1149b2c6a644e8bcd86b8233860",
-    "source": "12_red_phonebooth_lamppost.jpg (sha256:9f6fc2ee3017)"
-  },
-  "assets/textures/pbr/photo_red_enamel_metal_rough.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless roughness map (worn matte oxidized red enamel metal (no English text)) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "dc13cf0c245d36d111882419223a49aa9668afefcb5f701a28100ac64a53a3c6",
-    "source": "12_red_phonebooth_lamppost.jpg (sha256:9f6fc2ee3017)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless orm map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "fed20a1a1fa2b78f33c87d92ec904aa757c858ade5e033eded5017668a8d14f6",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_sage_siding_albedo.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless albedo map (muted sage-green painted wood clapboard siding) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "3252a5ea75e4642b9fcf4535a1ce635ca24c94eb846ee075cd25a36707c4ca8f",
-    "source": "02_planter_thuja_siding.jpg (sha256:22fcbc3b3dd4)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless albedo map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "0bba45d9808f2968f635404d7e46d20b07f3b466ded7cca084a00278cbbaee04",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_sage_siding_normal.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless normal map (muted sage-green painted wood clapboard siding) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "b29367f590a0822fe7455bcc5a0d4bb0d7f719c698c555643fd27892499d4368",
-    "source": "02_planter_thuja_siding.jpg (sha256:22fcbc3b3dd4)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless normal map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "5ff6bf41f56593d32a5e8e6cb064f9d826653ccc67d436540074ba0a38905fdd",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_sage_siding_orm.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless ORM (AO/Rough/Metal) map (muted sage-green painted wood clapboard siding) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "61324f853ec3be11f9f49d91faf59747e4f3a6fba33e61219dfcd8d31d0876d7",
-    "source": "02_planter_thuja_siding.jpg (sha256:22fcbc3b3dd4)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless orm map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "6dab86be08ea238903b4297cac03f0db38edba03a9b69891b698f116760656f2",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_sage_siding_rough.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless roughness map (muted sage-green painted wood clapboard siding) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "50382c04cb921200cae01a1240c03f3b0e7dd41c8c6a88df9b39422199097d04",
-    "source": "02_planter_thuja_siding.jpg (sha256:22fcbc3b3dd4)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless rough map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "029bcc5ff38f27ef488de981035ddc41d30917654bb21cca192fd186d281a60e",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_wet_brick_albedo.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless albedo map (wet trampled red-brown brick pavers with mortar & damp breakup) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "2f6d92ca1803a2b2d694dce1d6c45c14b44546b8b626f188070285214d2a2ead",
-    "source": "03_wet_brick_tricycle_spruce.jpg (sha256:1d6398013ec8), 07_archway_garlands_brick.jpg (sha256:5b7655b30e2d)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless albedo map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "548c215043157cb60dcb8c0b3fd653239c01fdb785374d683a54a8247fd96bf5",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
+  },
+  "assets/textures/pbr/photo_wet_brick_height.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless height map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "91397c426c0fdef0206641c74dbba3a1889e7d0ff578a508ed6d1b144e40a229",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_wet_brick_normal.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless normal map (wet trampled red-brown brick pavers with mortar & damp breakup) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "7602f0b9d4c5226a573c5889b4cb0a13110d7b541d3fe5874fa19fa9fd1406db",
-    "source": "03_wet_brick_tricycle_spruce.jpg (sha256:1d6398013ec8), 07_archway_garlands_brick.jpg (sha256:5b7655b30e2d)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless normal map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "918ab270d9a5f9be0b34a39e988b4361977f90964d867009ab5a3e403872ca34",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_wet_brick_orm.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless ORM (AO/Rough/Metal) map (wet trampled red-brown brick pavers with mortar & damp breakup) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "406fb95a3547149ae499f216f586edec6d790f593ca4ae603aa7d1793c107951",
-    "source": "03_wet_brick_tricycle_spruce.jpg (sha256:1d6398013ec8), 07_archway_garlands_brick.jpg (sha256:5b7655b30e2d)"
-  },
-  "assets/textures/pbr/photo_wet_brick_rough.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless roughness map (wet trampled red-brown brick pavers with mortar & damp breakup) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "e6603ae6baa5e14010260381c78fdc4640d7420dcca566756319842e34105e59",
-    "source": "03_wet_brick_tricycle_spruce.jpg (sha256:1d6398013ec8), 07_archway_garlands_brick.jpg (sha256:5b7655b30e2d)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless orm map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "91f6a678714243280b676fe0dd191e482685ce1b73c99f3fcbf07ce9ab83d9e1",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_wood_slats_albedo.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless albedo map (weathered dark vertical timber slats) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "28483d9ff51d22bdae1c68fe8a256e5f5b4ac006dc7067fc36509baa5aa16a2a",
-    "source": "10_wooden_booth_mud_threshold.jpg (sha256:e04c8751efa5), 02_planter_thuja_siding.jpg (sha256:22fcbc3b3dd4)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless albedo map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "a95f84ac09015a044eb03e5def9e5b08e2e09801a27d90eb0df0ef159a5b6352",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_wood_slats_normal.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless normal map (weathered dark vertical timber slats) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "ef099e72bac11568a0aab9f6b91db1c08605e8aa85c83a35f1251d9acd916cad",
-    "source": "10_wooden_booth_mud_threshold.jpg (sha256:e04c8751efa5), 02_planter_thuja_siding.jpg (sha256:22fcbc3b3dd4)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless normal map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "c13df0a6dada455244d65496e0f4c62a25ef7d932654466c83784073d25f98d8",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   },
   "assets/textures/pbr/photo_wood_slats_orm.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless ORM (AO/Rough/Metal) map (weathered dark vertical timber slats) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "a38e40927803650e2b06102b3c479044b74601f343290839f46863f55b1e83a6",
-    "source": "10_wooden_booth_mud_threshold.jpg (sha256:e04c8751efa5), 02_planter_thuja_siding.jpg (sha256:22fcbc3b3dd4)"
-  },
-  "assets/textures/pbr/photo_wood_slats_rough.webp": {
-    "author": "Last Streetlight project owner (original photography)",
-    "license": "Owner-shot original photo (0 copyright risk; logos/modern signage excluded)",
-    "modifications": "Cycle 55 logo-free 1024x1024 seamless roughness map (weathered dark vertical timber slats) generated by tools/art/build_photo_pbr_1980s.py.",
-    "sha256": "736cb5632bbcd3b407ba7b6a1e2091c538f24e9b46b2ef0501182e861c04e7c3",
-    "source": "10_wooden_booth_mud_threshold.jpg (sha256:e04c8751efa5), 02_planter_thuja_siding.jpg (sha256:22fcbc3b3dd4)"
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 56. Seamless orm map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
+    "sha256": "81081cd471ebc7f40abec67ed0d1dbec860568a3ae41970ef08c7747bb085a7c",
+    "source": "tools/blender/bake_tileable_pbr_1980s.py"
   }
 }

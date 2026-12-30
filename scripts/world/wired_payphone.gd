@@ -5,8 +5,8 @@ extends Node3D
 ## dispatcher's tape, then either where a relay lies or a surge on the line.
 ## It carries no light and no emission of its own.
 ##
-## Art contract: the look is built in _build_shell() alone. A modelled booth goes
-## there (origin on the ground, door towards +Z, footprint within 0.95 m).
+## Art contract: the look is built in _build_shell() alone: the booth baked in Blender
+## (origin on the ground, door towards +Z, footprint within 0.95 m) on a brick footing.
 
 enum State { IDLE, RINGING, LINE }
 
@@ -18,7 +18,7 @@ const HANG_UP_M := 4.0
 const NOISE_M := 14.0
 const TAPES := 6
 
-const _SIGN_WORD := "ТАКСОФОН"
+const _FOOTING := Vector3(1.38, 0.25, 1.38)
 const _CLUE_KEYS := {
 	"RIGHT": "PAYPHONE_CLUE_RIGHT",
 	"LEFT": "PAYPHONE_CLUE_LEFT",
@@ -27,6 +27,7 @@ const _CLUE_KEYS := {
 }
 const _Guard := preload("res://scripts/inventory/interaction_guard.gd")
 const _PBR := preload("res://scripts/world/pbr_sets.gd")
+const _KIT := preload("res://scripts/art/period_glb_kit.gd")
 const _CLICK := preload("res://assets/audio/sfx/sfx_click.ogg")
 const _PICKUP_SFX := preload("res://assets/audio/sfx/sfx_payphone_pickup_1980s.ogg")
 const _DIALTONE_SFX := preload("res://assets/audio/sfx/sfx_payphone_dialtone_1980s.ogg")
@@ -34,7 +35,7 @@ const _STATIC := preload("res://assets/audio/ambience/district_details/police_ra
 const _VOICE := preload("res://assets/audio/ambience/district_details/hospital_pa_mumble.ogg")
 
 static var _bell: AudioStreamWAV
-static var _shell: ArrayMesh
+static var _footing: ArrayMesh
 
 ## Not `district_id`: helpers recognise a breaker by that name.
 @export var home_district: StringName = &""
@@ -259,132 +260,37 @@ static func _cast_bell() -> AudioStreamWAV:
 	return wav
 
 
-## Authentic late-1970s/1980s Soviet red-enamel glazed payphone booth (`ТАКСОФОН`).
-## Origin on the ground, door towards +Z, footprint strictly within 0.95 m (0.88 x 0.88 m).
-## Zero English "TELEPHONE" signage, zero modern elements, zero emissive glow in blackout.
+## A red-enamel ТАКСОФОН booth of the 1980s; no emission, so it is black until a torch or a lamp finds it.
 func _build_shell() -> void:
-	if _shell == null:
-		var red_enamel := _paint("photo_red_enamel_metal", Color(0.32, 0.11, 0.10))
-		red_enamel.roughness = 0.78
-		var cast_iron := _paint("photo_cast_iron", Color(0.42, 0.44, 0.46))
-		var plinth_conc := _paint("cracked_concrete", Color(0.32, 0.32, 0.30))
-		var glass_pane := StandardMaterial3D.new()
-		glass_pane.albedo_color = Color(0.025, 0.035, 0.045, 0.56)
-		glass_pane.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		glass_pane.roughness = 0.30
-		glass_pane.metallic = 0.06
-		glass_pane.metallic_specular = 0.22
-		var brass := StandardMaterial3D.new()
-		brass.albedo_color = Color(0.36, 0.28, 0.14)
-		brass.roughness = 0.62
-		brass.metallic = 0.55
-		var cream_plate := _paint("photo_cream_plaster", Color(0.46, 0.43, 0.37))
-		_shell = ArrayMesh.new()
-		# 1. Grounded cast concrete plinth & interior floor.
-		_weld(plinth_conc, [
-			[Vector3(0.90, 0.08, 0.90), Vector3(0.0, 0.04, 0.0)],
-		])
-		# 2. Corner pilasters, lower kickplates, back wall, mullioned door/side frames & overhanging cornice cap.
-		var red_parts: Array = [
-			[Vector3(0.08, 2.10, 0.08), Vector3(-0.40, 1.13, 0.40)],
-			[Vector3(0.08, 2.10, 0.08), Vector3(0.40, 1.13, 0.40)],
-			[Vector3(0.08, 2.10, 0.08), Vector3(-0.40, 1.13, -0.40)],
-			[Vector3(0.08, 2.10, 0.08), Vector3(0.40, 1.13, -0.40)],
-			# Solid weathered back wall & lower kickplates
-			[Vector3(0.76, 1.90, 0.055), Vector3(0.0, 1.03, -0.40)],
-			[Vector3(0.76, 0.44, 0.05), Vector3(0.0, 0.30, 0.40)],
-			[Vector3(0.05, 0.52, 0.76), Vector3(-0.40, 0.34, 0.0)],
-			[Vector3(0.05, 0.52, 0.76), Vector3(0.40, 0.34, 0.0)],
-			# Recessed front & side header transoms (hold Cyrillic ТАКСОФОН plates)
-			[Vector3(0.88, 0.25, 0.07), Vector3(0.0, 2.02, 0.405)],
-			[Vector3(0.88, 0.25, 0.07), Vector3(0.0, 2.02, -0.405)],
-			[Vector3(0.07, 0.25, 0.88), Vector3(-0.405, 2.02, 0.0)],
-			[Vector3(0.07, 0.25, 0.88), Vector3(0.405, 2.02, 0.0)],
-			# Overhanging cornice roof & stepped cap
-			[Vector3(0.94, 0.08, 0.94), Vector3(0.0, 2.18, 0.0)],
-			[Vector3(0.84, 0.07, 0.84), Vector3(0.0, 2.255, 0.0)],
-		]
-		# 3x4 classic vertical/horizontal window mullions on front door & both side walls
-		for gx: float in [-0.14, 0.14]:
-			red_parts.append([Vector3(0.025, 1.38, 0.032), Vector3(gx, 1.21, 0.40)])
-		for gy: float in [0.80, 1.08, 1.36, 1.64, 1.90]:
-			red_parts.append([Vector3(0.76, 0.026, 0.032), Vector3(0.0, gy, 0.40)])
-		for sx: float in [-0.40, 0.40]:
-			for gz: float in [-0.14, 0.14]:
-				red_parts.append([Vector3(0.032, 1.32, 0.025), Vector3(sx, 1.26, gz)])
-			for gy: float in [0.86, 1.18, 1.50, 1.82]:
-				red_parts.append([Vector3(0.032, 0.026, 0.76), Vector3(sx, gy, 0.0)])
-		_weld(red_enamel, red_parts)
-		# 3. Dusty dark window glazing panes (0 emission)
-		_weld(glass_pane, [
-			[Vector3(0.70, 1.36, 0.012), Vector3(0.0, 1.21, 0.40)],
-			[Vector3(0.012, 1.30, 0.70), Vector3(-0.40, 1.26, 0.0)],
-			[Vector3(0.012, 1.30, 0.70), Vector3(0.40, 1.26, 0.0)],
-		])
-		# 4. Cream enamel header placard inserts (front + back)
-		_weld(cream_plate, [
-			[Vector3(0.68, 0.16, 0.016), Vector3(0.0, 2.02, 0.442)],
-			[Vector3(0.68, 0.16, 0.016), Vector3(0.0, 2.02, -0.442)],
-		])
-		# 5. Interior AMT-69 Soviet rotary wall payphone box, shelf, handset & armored cord + roof cap rim
-		var iron_parts: Array = [
-			[Vector3(0.95, 0.025, 0.95), Vector3(0.0, 2.22, 0.0)],
-			[Vector3(0.32, 0.46, 0.17), Vector3(0.0, 1.40, -0.295)],
-			[Vector3(0.58, 0.035, 0.24), Vector3(0.0, 0.99, -0.26)],
-			# Bakelite handset & cradle on left flank
-			[Vector3(0.055, 0.07, 0.07), Vector3(-0.18, 1.46, -0.25)],
-			[Vector3(0.052, 0.25, 0.052), Vector3(-0.205, 1.37, -0.24)],
-			# Door frame handle strip
-			[Vector3(0.03, 0.18, 0.045), Vector3(0.31, 1.06, 0.445)],
-		]
-		# Coiled armored cord segments hanging beneath handset
-		for ci in 6:
-			var cy := 1.23 - ci * 0.034
-			var cx := -0.195 + sin(float(ci) * 1.4) * 0.018
-			iron_parts.append([Vector3(0.026, 0.026, 0.026), Vector3(cx, cy, -0.245)])
-		_weld(cast_iron, iron_parts)
-		# 6. Rotary dial ring, coin slot, return chute flap & brass handle collar
-		_weld(brass, [
-			[Vector3(0.115, 0.115, 0.028), Vector3(0.04, 1.42, -0.202)],
-			[Vector3(0.055, 0.018, 0.022), Vector3(0.05, 1.56, -0.202)],
-			[Vector3(0.085, 0.065, 0.024), Vector3(0.0, 1.24, -0.202)],
-			[Vector3(0.042, 0.042, 0.02), Vector3(0.31, 1.15, 0.445)],
-		])
-	var kiosk := MeshInstance3D.new()
-	kiosk.name = "Shell"
-	kiosk.mesh = _shell
-	kiosk.visibility_range_end = 64.0
-	add_child(kiosk)
-	# Passive Cyrillic enamel lettering on front & back (shaded = true: black until torch/streetlamp finds it).
-	for side: float in [1.0, -1.0]:
-		var sign_text := Label3D.new()
-		sign_text.text = _SIGN_WORD
-		sign_text.font_size = 64
-		sign_text.pixel_size = 0.0019
-		sign_text.shaded = true
-		sign_text.modulate = Color(0.05, 0.035, 0.025)
-		sign_text.outline_size = 0
-		sign_text.position = Vector3(0.0, 2.02, 0.454 * side)
-		if side < 0.0:
-			sign_text.rotation.y = PI
-		sign_text.visibility_range_end = 34.0
-		add_child(sign_text)
+	if _footing == null:
+		_footing = _lay_bricks()
+	for part: Array in [["Shell", _KIT.mesh(&"taksofon_1980s"), 64.0], ["Footing", _footing, 40.0]]:
+		var piece := MeshInstance3D.new()
+		piece.name = part[0]
+		piece.mesh = part[1]
+		piece.visibility_range_end = part[2]
+		add_child(piece)
 
 
-static func _paint(texture_set: String, tint: Color) -> StandardMaterial3D:
-	var paint := StandardMaterial3D.new()
-	_PBR.apply(paint, texture_set)
-	paint.albedo_color = tint
-	paint.specular_mode = BaseMaterial3D.SPECULAR_DISABLED # A flat panel throws the torch straight back and burns white.
-	return paint
-
-
-static func _weld(paint: Material, boxes: Array) -> void:
+## Wet pavers, 4 cm proud and sunk well into the ground, so a slope never shows under the booth.
+static func _lay_bricks() -> ArrayMesh:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for spec: Array in boxes:
-		var box := BoxMesh.new()
-		box.size = spec[0]
-		tool.append_from(box, 0, Transform3D(Basis.IDENTITY, spec[1]))
+	var top := 0.04
+	var half := _FOOTING * 0.5
+	for turn in 5:
+		var face := Basis.IDENTITY if turn == 4 else Basis(Vector3.UP, turn * PI * 0.5) * Basis(Vector3.RIGHT, PI * 0.5)
+		var deep := half.z if turn == 4 else half.y
+		var away := top if turn == 4 else half.z
+		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			tool.set_normal(face * Vector3.UP)
+			tool.set_uv(Vector2(corner.x * half.x, corner.y * deep) * _PBR.SURFACE_SCALE["photo_wet_brick"].x)
+			tool.add_vertex(face * Vector3(corner.x * half.x, away, corner.y * deep) + (Vector3.ZERO if turn == 4 else Vector3.UP * (top - half.y)))
+	tool.generate_tangents()
+	var paint := StandardMaterial3D.new()
+	_PBR.apply(paint, "photo_wet_brick")
+	paint.albedo_color = Color(0.68, 0.68, 0.70)
+	paint.uv1_triplanar = false # Height needs plain UVs; they are in metres times the set's own scale.
+	paint.uv1_scale = Vector3.ONE
 	tool.set_material(paint)
-	tool.commit(_shell)
+	return tool.commit()

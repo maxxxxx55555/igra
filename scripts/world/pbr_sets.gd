@@ -25,16 +25,17 @@ const SURFACE_SCALE := {
 	"ribbed_concrete": Vector2(0.30, 0.66),
 	"concrete_slabs": Vector2(0.28, 0.64),
 	"ballast_gravel": Vector2(0.65, 0.78),
-	"photo_wood_slats": Vector2(0.56, 0.72),
-	"photo_birch_bark": Vector2(0.52, 0.78),
-	"photo_alder_bark": Vector2(0.48, 0.80),
-	"photo_wet_brick": Vector2(0.52, 0.74),
-	"photo_mud_earth": Vector2(0.48, 0.76),
-	"photo_sage_siding": Vector2(0.42, 0.68),
-	"photo_cream_plaster": Vector2(0.38, 0.56),
-	"photo_red_enamel_metal": Vector2(0.62, 0.58),
-	"photo_cast_iron": Vector2(0.68, 0.62),
+	"photo_wood_slats": Vector2(0.56, 1.0),
+	"photo_birch_bark": Vector2(0.52, 1.0),
+	"photo_alder_bark": Vector2(0.48, 1.0),
+	"photo_wet_brick": Vector2(0.80, 1.0),
+	"photo_sage_siding": Vector2(0.42, 1.0),
+	"photo_cream_plaster": Vector2(0.38, 1.0),
+	"photo_red_enamel_metal": Vector2(0.62, 1.0),
+	"photo_cast_iron": Vector2(0.68, 1.0),
 }
+# Depth of the baked height in hundredths of a tile. The engine skips it on triplanar materials.
+const PARALLAX := {"photo_wet_brick": 1.9, "photo_birch_bark": 0.9, "photo_alder_bark": 1.1}
 
 static func _resolve_tex(base_no_ext: String) -> String:
 	var wp: String = base_no_ext + ".webp"
@@ -93,6 +94,13 @@ static func apply(mat: StandardMaterial3D, set_name: String) -> StandardMaterial
 		if not rgh_path.is_empty():
 			mat.roughness = 1.0
 			mat.roughness_texture = load(rgh_path)
+	if PARALLAX.has(set_name):
+		mat.heightmap_enabled = true
+		mat.heightmap_deep_parallax = true
+		mat.heightmap_min_layers = 4
+		mat.heightmap_max_layers = 4
+		mat.heightmap_scale = PARALLAX[set_name]
+		mat.heightmap_texture = load(DIR + set_name + "_height.webp")
 	mat.uv1_triplanar = true
 	mat.uv1_scale = Vector3.ONE * profile.x
 	return mat
