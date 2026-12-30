@@ -14,6 +14,7 @@ var _tier_ok := true
 
 func _ready() -> void:
 	name = "EmAshMotes"
+	add_to_group(&"em_ash")
 	_build()
 	_sync_tier()
 	if EventBus != null and not EventBus.settings_changed.is_connected(_on_setting):
@@ -35,7 +36,13 @@ func _sync_tier() -> void:
 	var fx := int(SettingsManager.get_setting("effects", 2))
 	var reduce := bool(SettingsManager.get_setting("reduce_ui_motion", false)) or bool(SettingsManager.get_setting("reduce_flash", false))
 	_tier_ok = tier > 0 and fx > 0 and not reduce
-	if not _tier_ok and _particles != null:
+	if not _tier_ok:
+		settle()
+
+
+## The last light is out: gone at once, not with the next frame.
+func settle() -> void:
+	if _particles != null and _particles.visible:
 		_particles.visible = false
 		_particles.emitting = false
 
@@ -91,9 +98,7 @@ func _process(_delta: float) -> void:
 		return
 	var active := _tier_ok and GameManager.is_playing() and EMAnomalyDirector.ash_visible
 	if not active:
-		if _particles.visible:
-			_particles.visible = false
-			_particles.emitting = false
+		settle()
 		return
 	var actor := GameManager.player as Node3D
 	if is_instance_valid(actor) and actor.is_inside_tree():

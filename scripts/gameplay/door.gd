@@ -21,15 +21,16 @@ var _angle := 0.0
 const _OPEN_SFX := preload("res://assets/audio/sfx/interact/door_open_wood.ogg")
 const _LOCKED_SFX := preload("res://assets/audio/sfx/interact/door_close_wood.ogg")
 
-func interact(player: Node3D) -> void:
+func interact(player: Node3D) -> bool:
 	if is_open or not is_instance_valid(player):
-		return
+		return false
 
 	var key := &"key" if required_key == "key_red" else StringName(required_key)
 	if key == &"" or InventoryManager.has(key):
 		_open()
 	else:
 		_show_locked()
+	return is_open
 
 func _open() -> void:
 	if not is_instance_valid(mesh) or not is_instance_valid(collision):

@@ -68,7 +68,15 @@ func _slab(size: Vector3, at: Vector3) -> void:
 	add_child(body)
 
 
-## Twenty starts per gait against a 16 cm kerb.
+func _key(code: Key, down: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.keycode = code
+	event.pressed = down
+	Input.parse_input_event(event)
+
+
+## Ten starts up a 16 cm kerb and ten down it per gait, in a running game and with the keys a player holds.
 func _check_kerbs() -> void:
 	_slab(Vector3(60.0, 1.0, 60.0), Vector3(0.0, -0.5, 0.0))
 	_slab(Vector3(60.0, 0.16, 28.0), Vector3(0.0, 0.08, -16.0))
@@ -79,42 +87,59 @@ func _check_kerbs() -> void:
 	await _ticks(3)
 	if not is_inside_tree():
 		return
-	GameManager.current_state = GameManager.GameState.MENU # The stick works by itself here; in a run it needs the HUD.
+	UIManager._clear_boot_curtain(false)  # no street loads here that would lift it
+	UIManager.close(&"main_menu")
+	expect(GameManager.is_playing() and not UIManager.is_hud_blocked(), "the kerb trials run in a live game")
+	var capsule := (player.get_node(^"CollisionShape3D") as CollisionShape3D).shape as CapsuleShape3D
 	for gait: String in ["walk", "sprint", "crouch"]:
 		var over := 0
 		for trial in 20:
-			if not is_inside_tree() or not is_instance_valid(player):
-				return
-			player.global_position = Vector3(-9.0 + trial * 0.9, 0.86, 0.0)
+			var up := trial < 10
+			var held: Array[Key] = [KEY_W if up else KEY_S]
+			if gait != "walk":
+				held.push_front(KEY_SHIFT if gait == "sprint" else KEY_CTRL)
+			# The middle of the body stands 0.85 m over the ground, 1.01 m over the kerb.
+			var ends := func() -> bool: return player.global_position.z < -2.6 and player.global_position.y > 0.95 if up else player.global_position.z > -1.4 and player.global_position.y < 0.90
+			player.global_position = Vector3(-9.0 + (trial % 10) * 1.8, 0.86 if up else 1.02, 0.0 if up else -4.0)
 			player.velocity = Vector3.ZERO
 			player.rotation = Vector3.ZERO
+			player.stamina = player.stats.stamina_max
 			await _ticks(2)
-			InputService.set_joy_active(true)
-			InputService.set_joy_move_dir(Vector2(0.0, -1.0), 1.0 if gait == "sprint" else 0.9)
-			InputService.set_joy_run_held(gait == "sprint")
-			if gait == "crouch":
-				Input.action_press("stealth")
-			for i in 140:
+			for code in held:
+				_key(code, true)
+				if code == KEY_CTRL:
+					await _ticks(40)  # a held key ducks after half a second, a short one toggles the quiet walk
+				if not is_inside_tree() or not is_instance_valid(player):
+					return
+			var low := gait == "crouch"
+			for i in 240:
 				await _ticks(1)
 				if not is_inside_tree() or not is_instance_valid(player):
 					return
-				if player.global_position.z < -2.6 and player.global_position.y >= 0.13:
+				if gait == "crouch" and i > 5:
+					low = low and InputService._stealth_held and player.current_state == player.State.CROUCH and is_equal_approx(capsule.height, 1.2)
+				if ends.call():
 					break
+			var good: bool = ends.call()
+			held.reverse()
+			for code in held:
+				_key(code, false)
+			held.reverse()
+			await _ticks(2)
 			if not is_inside_tree() or not is_instance_valid(player):
 				return
-			InputService.set_joy_run_held(false)
-			InputService.set_joy_move_dir(Vector2.ZERO, 0.0)
-			InputService.set_joy_active(false)
-			Input.action_release("stealth")
-			over += int(player.global_position.z < -2.5 and player.global_position.y >= 0.12)
+			if gait == "crouch":
+				expect(low, "crouched all the way %s the kerb, trial %d (held %s, state %d, capsule %.2f)" % ["up" if up else "down", trial, InputService._stealth_held, player.current_state, capsule.height])
+			over += int(good)
 		print("[C55_KERB] %s %d/20" % [gait, over])
 		expect(over == 20, "kerb %s %d/20" % [gait, over])
-	GameManager.current_state = GameManager.GameState.PLAYING
 
 
 func _check_tray() -> void:
 	ProgressTracker.from_dict({"weapons": ["pistol", "rifle", "shotgun"], "ammo": 24})
-	for size: Vector2i in [Vector2i(800, 360), Vector2i(720, 405), Vector2i(1600, 720)]:
+	for i in 6:
+		var size: Vector2i = [Vector2i(800, 360), Vector2i(720, 405), Vector2i(1600, 720)][i % 3]
+		LocalizationManager.set_language("en" if i < 3 else "ru", false)
 		get_window().size = size
 		var hud := _HUD_SCN.instantiate()
 		add_child(hud)
@@ -127,6 +152,15 @@ func _check_tray() -> void:
 		await _ticks(3)
 		if not is_inside_tree():
 			return
+		# What a thumb needs is measured on the glass, not on the canvas.
+		var drawn: float = size.x / get_viewport().get_visible_rect().size.x
+		var least := INF
+		for button: Button in hud._utility_tray.find_children("*", "Button", true, false):
+			least = minf(least, minf(button.size.x, button.size.y) * drawn)
+		var glass := get_viewport().get_visible_rect()
+		print("[C55_TRAY] %s %s least=%.1f px tray=%s" % [size, LocalizationManager.current_lang, least, hud._utility_tray.get_global_rect()])
+		expect(least >= 48.0, "every tray button is 48 px at %s (%.1f)" % [size, least])
+		expect(glass.encloses(hud._utility_tray.get_global_rect()), "the tray is on the screen at %s" % size)
 		var seen := 0
 		for slot: Button in hud._utility_tray.find_children("TraySlot*", "Button", true, false):
 			var icon := slot.get_node_or_null("Icon") as Control

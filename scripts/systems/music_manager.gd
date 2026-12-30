@@ -170,6 +170,7 @@ var _pending_preloads: Dictionary = {}
 var _generation: int = 0
 var _wanted_path: String = ""
 var _wanted_instant := false
+var _awaits_voice := false  ## the last bed was refused at the voice cap
 var _shutting_down := false
 var _preload_keep: Array[String] = []
 var _ambient_path: String = TRACKS[Mood.AMBIENT]
@@ -439,6 +440,7 @@ func set_mood(new_mood: Mood, instant: bool = false, force: bool = false) -> voi
 	if new_mood == Mood.AMBIENT and mood != Mood.AMBIENT:
 		_bed_turn += 1  # the bed comes back after a fight or a boss: a turn further, so it does not start where it started before
 	mood = new_mood
+	_awaits_voice = false
 	if not _audio_unlocked:
 		return
 	_generation += 1
@@ -512,6 +514,7 @@ func _start_bed(deck: AudioStreamPlayer, stream: AudioStream, kind: Mood) -> boo
 	deck.stop()
 	# AUD-P1-07: Hard centralized voice-cap admission — never play a 25th voice.
 	if is_instance_valid(AudioManager) and not AudioManager.ensure_voice_slot():
+		_awaits_voice = true
 		return false
 	deck.stream = stream
 	deck.volume_db = MUTE_DB
@@ -762,6 +765,9 @@ static func bed_slot(turn: int, variants: int, seed_value: int) -> Dictionary:
 
 ## Выбор настроения по обстановке: босс > бой > тревога > спокойствие.
 func _evaluate() -> void:
+	# The mood was right and the voices were all taken: it is still owed, and comes in with the first free one.
+	if _awaits_voice and AudioManager.ensure_voice_slot():
+		set_mood(mood, false, true)
 	if not GameManager.is_playing():
 		if GameManager.is_menu() and (mood != Mood.MENU or _death_mix):
 			_reset_tension()

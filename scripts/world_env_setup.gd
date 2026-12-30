@@ -367,6 +367,10 @@ func _boot_look() -> void:
 
 
 func _sync_dark_rain() -> void:
+	# The drifting ash is unshaded: on dead mains it would glow by itself. A torch has its own, EmAshMotes.
+	var ash := get_node_or_null(^"../Ash") as Node3D
+	if ash != null:
+		ash.visible = _lighting_stage != DistrictData.Stage.DARK
 	if not is_instance_valid(_rain):
 		return
 	if _lighting_stage == DistrictData.Stage.DARK:
@@ -505,10 +509,14 @@ func _rehearse() -> void:
 		if UIManager.is_boot_drip_on():
 			# The drip spreads the cost over the street itself.
 			for entrance in _entrances:
-				entrance.call()
+				if entrance.is_valid():
+					entrance.call()
 			_entrances.clear()
 			return
-		(_entrances.pop_front() as Callable).call()
+		# Walking on at once frees the street while its entrances still wait.
+		var entrance: Callable = _entrances.pop_front()
+		if entrance.is_valid():
+			entrance.call()
 		return
 	_cue += 1
 	if _cue < 0:
@@ -589,7 +597,7 @@ func _end_rehearsal(raise: bool = true) -> void:
 	_speck = null
 	_speck_eye = null
 	_entrances.clear()
-	for node: Node3D in _extras:
+	for node: Variant in _extras:  # untyped: some may be freed with their street
 		if is_instance_valid(node) and _lighting_stage == DistrictData.Stage.DARK:
 			node.visible = false
 	_extras.clear()

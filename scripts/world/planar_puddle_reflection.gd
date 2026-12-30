@@ -15,6 +15,10 @@ var _last_cam_xf: Transform3D = Transform3D.IDENTITY
 var _last_cam_fov: float = -1.0
 var _update_cd: float = 0.0
 const UPDATE_INTERVAL_SEC: float = 0.05  # 20 Hz desktop throttle (dirty-checked)
+## Before a still camera the street goes on: a lamp flickers, something walks by.
+const STILL_INTERVAL_SEC: float = 0.4
+var _age: float = 0.0
+var _light_dirty: bool = false
 
 func bind_puddle_material(mat: ShaderMaterial) -> void:
 	_puddle_mat = mat
@@ -40,8 +44,15 @@ func _ready() -> void:
 	_cam.far = 140.0
 	_vp.add_child(_cam)
 	add_child(_vp)
+	EventBus.district_stage_changed.connect(_on_light_changed.unbind(2))
+	EventBus.streetlight_activated.connect(_on_light_changed.unbind(1))
+	EventBus.flashlight_state_changed.connect(_on_light_changed.unbind(1))
 	if _puddle_mat != null:
 		_puddle_mat.set_shader_parameter(&"planar_tex", _vp.get_texture())
+
+func _on_light_changed() -> void:
+	_light_dirty = true
+
 
 func _process(delta: float) -> void:
 	if _vp == null or _cam == null or _puddle_mat == null:
@@ -63,13 +74,16 @@ func _process(delta: float) -> void:
 	if main_cam == null:
 		return
 	_update_cd -= delta
+	_age += delta
 	var xf := main_cam.global_transform
 	var cam_dirty := (not xf.is_equal_approx(_last_cam_xf)) or (not is_equal_approx(main_cam.fov, _last_cam_fov)) or (not _active) or (_active_tier != tier)
-	if not cam_dirty:
+	if not cam_dirty and not _light_dirty and _age < STILL_INTERVAL_SEC:
 		return
 	if _update_cd > 0.0 and _active and _active_tier == tier:
 		return
 	_update_cd = UPDATE_INTERVAL_SEC
+	_age = 0.0
+	_light_dirty = false
 	_last_cam_xf = xf
 	_last_cam_fov = main_cam.fov
 	var target_sz := Vector2i(maxi(256, int(main_vp.size.x * SCALE)), maxi(144, int(main_vp.size.y * SCALE)))

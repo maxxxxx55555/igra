@@ -310,7 +310,8 @@ func _invoke(node: Node) -> void:
 		ret = node.call("interact", _player)
 	else:
 		ret = node.call("interact")
-	if not (ret is bool and ret == false):
+	# Only a target that says it did something counts: a press that lacked a part, fuel or room in the pack teaches nothing.
+	if ret is bool and ret:
 		EventBus.interaction_done.emit(target_name)
 		interaction_succeeded.emit(node, &"interact")
 

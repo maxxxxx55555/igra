@@ -14,16 +14,27 @@ class_name D1ForestOutskirts
 const _TreeMeshes := preload("res://scripts/art/tree_meshes.gd")
 const _PBR := preload("res://scripts/world/pbr_sets.gd")
 const _GARLAND_SHADER := preload("res://assets/shaders/garland_bulb.gdshader")
+const _Solids := preload("res://scripts/world/physics_props.gd")
 const _GROUND_Y := 0.06
+## A visibility range counts from the middle of a batch: a tile keeps its far trees within reach of it.
+const TILE_M := 24.0
+const TREE_RANGE_M := 66.0
+const LEAF_RANGE_M := 42.0
+## The trunk up to where a player or a shot can meet it. Boughs, leaves and decals carry nothing.
+const TRUNK_M := 2.4
+const TREE_GAP_M := 1.4
+const MIST_LIGHT: Array[float] = [0.0, 0.25, 0.45, 0.70]
 
 const _DEC_MUD := preload("res://assets/textures/pbr/photo_decal_mud_threshold.webp")
 const _DEC_LEAVES := preload("res://assets/textures/pbr/photo_decal_wet_leaves.webp")
+const _CREAK := preload("res://assets/audio/sfx/sfx_booth_creak_1980s.ogg")
 const _DEC_POSTER := preload("res://assets/textures/pbr/photo_decal_poster_1980s.webp")
 
 var _district_id: StringName = &"suburbs"
 var _garland_mat: ShaderMaterial
 var _sconce_mat: StandardMaterial3D
 var _mist_mm: MultiMeshInstance3D
+var _mist_mat: ShaderMaterial
 var _booth_pos := Vector3.INF
 
 
@@ -43,6 +54,7 @@ func build(district_id: StringName, ground: Variant, sb: Node, clear: Array[Vect
 		_booth_pos = booth_at
 		var booth_yaw := atan2(arrival.x - booth_at.x, arrival.z - booth_at.z)
 		_build_keeper_booth(booth_at, booth_yaw, ground, shadows)
+		_wind_creak_timer()
 		# Keep-out apron covering entire booth, front doorway, bench, planter & notice-board clearance!
 		var bbasis := Basis(Vector3.UP, booth_yaw)
 		for ko: Vector3 in [Vector3.ZERO, Vector3(0.0, 0.0, 2.5), Vector3(0.0, 0.0, 4.4), Vector3(2.8, 0.0, 0.8), Vector3(-2.3, 0.0, 0.8)]:
@@ -57,9 +69,9 @@ func build(district_id: StringName, ground: Variant, sb: Node, clear: Array[Vect
 	_gather_woodland(rng, arrival, booth_at, ground, roads, walk_pad, clear, birch_xforms, alder_xforms, root_spots, leaf_xforms)
 
 	if not birch_xforms.is_empty():
-		_add_tree_mm("BirchGroveMM", _TreeMeshes.birch(0), _bark_mat("photo_birch_bark", Color(0.92, 0.90, 0.87), 0.88), birch_xforms)
+		_add_tree_mm("BirchGroveMM", _TreeMeshes.birch(0), _bark_mat("photo_birch_bark", Color(0.92, 0.90, 0.87), 0.88), birch_xforms, 0.15)
 	if not alder_xforms.is_empty():
-		_add_tree_mm("AlderGroveMM", _TreeMeshes.alder(0), _bark_mat("photo_alder_bark", Color(0.84, 0.82, 0.80), 0.90), alder_xforms)
+		_add_tree_mm("AlderGroveMM", _TreeMeshes.alder(0), _bark_mat("photo_alder_bark", Color(0.84, 0.82, 0.80), 0.90), alder_xforms, 0.19)
 	if shadows != null and not root_spots.is_empty():
 		shadows.stamp_all(root_spots, 0.95)
 	if not leaf_xforms.is_empty():
@@ -83,11 +95,18 @@ func build(district_id: StringName, ground: Variant, sb: Node, clear: Array[Vect
 	_apply_stage(PowerGrid.get_stage(_district_id))
 	if EventBus != null and not EventBus.district_stage_changed.is_connected(_on_stage_changed):
 		EventBus.district_stage_changed.connect(_on_stage_changed)
+		EventBus.settings_changed.connect(_on_setting)
 
 
 func _exit_tree() -> void:
 	if is_instance_valid(EventBus) and EventBus.district_stage_changed.is_connected(_on_stage_changed):
 		EventBus.district_stage_changed.disconnect(_on_stage_changed)
+		EventBus.settings_changed.disconnect(_on_setting)
+
+
+func _on_setting(key: String, _value: Variant) -> void:
+	if key in ["graphics_tier", "reduce_ui_motion"]:
+		_apply_mist(PowerGrid.get_stage(_district_id))
 
 
 func _on_stage_changed(id: StringName, stage: int) -> void:
@@ -101,8 +120,17 @@ func _apply_stage(stage: int) -> void:
 		_garland_mat.set_shader_parameter(&"energy", 1.15 if lit else 0.0)
 	if _sconce_mat != null:
 		_sconce_mat.emission_energy_multiplier = 1.15 if lit else 0.0
-	if _mist_mm != null and is_instance_valid(_mist_mm):
-		_mist_mm.visible = int(SettingsManager.get_setting("graphics_tier", 2)) >= 1
+	_apply_mist(stage)
+
+
+## The mist scatters the light of the street: none in a blackout, none on Low.
+func _apply_mist(stage: int) -> void:
+	if not is_instance_valid(_mist_mm):
+		return
+	var glow := MIST_LIGHT[clampi(stage, 0, 3)]
+	_mist_mm.visible = glow > 0.0 and int(SettingsManager.get_setting("graphics_tier", 2)) >= 1
+	_mist_mat.set_shader_parameter(&"air_light", glow)
+	_mist_mat.set_shader_parameter(&"weather_motion", not bool(SettingsManager.get_setting("reduce_ui_motion", false)))
 
 
 func _on_road(at: Vector3, roads: Array[Rect2], pad: float) -> bool:
@@ -126,7 +154,7 @@ func _find_booth_site(arrival: Vector3, ground: Variant, roads: Array[Rect2], wa
 	for cand in candidates:
 		if _on_road(cand, roads, walk_pad + 1.8):
 			continue
-		if _overlaps_existing_crates(cand):
+		if _overlaps_existing_crates(cand) or _booth_blocked(cand, arrival):
 			continue
 		var ok := true
 		for c in clear:
@@ -146,7 +174,7 @@ func _find_booth_site(arrival: Vector3, ground: Variant, roads: Array[Rect2], wa
 			var cand := arrival + Vector3(cos(a) * r_m, 0.0, sin(a) * r_m)
 			if _on_road(cand, roads, walk_pad + 1.8):
 				continue
-			if get_parent().get_parent().is_room_reserved(cand):
+			if get_parent().get_parent().is_room_reserved(cand) or _booth_blocked(cand, arrival):
 				continue
 			var clear_ok := true
 			for c in clear:
@@ -179,11 +207,16 @@ func _overlaps_existing_crates(at: Vector3) -> bool:
 		var mm_node := dd.get_node_or_null(bname) as MultiMeshInstance3D
 		if mm_node == null or mm_node.multimesh == null:
 			continue
-		for i in mm_node.multimesh.instance_count:
-			var p: Vector3 = mm_node.multimesh.get_instance_transform(i).origin
-			if Vector2(p.x - at.x, p.z - at.z).length() < 4.2:
+		for pose: Transform3D in mm_node.get_meta(&"spots", []):
+			if Vector2(pose.origin.x - at.x, pose.origin.z - at.z).length() < 4.2:
 				return true
 	return false
+
+
+## The booth with its bench and planter, turned to the arrival, against every body that stands already.
+func _booth_blocked(at: Vector3, arrival: Vector3) -> bool:
+	var turn := Basis(Vector3.UP, atan2(arrival.x - at.x, arrival.z - at.z))
+	return get_parent()._is_solid(at + turn * Vector3(0.3, 1.35, 0.2), Vector3(6.4, 2.0, 3.4), turn)
 
 
 func _weld_box_st(st: SurfaceTool, sz: Vector3, pos: Vector3, rot_deg := Vector3.ZERO) -> void:
@@ -232,6 +265,7 @@ func _build_keeper_booth(at: Vector3, yaw: float, ground: Variant, shadows: Mult
 	_add_col_box(body, Vector3(3.36, 2.38, 2.40), Vector3(0.0, 1.33, 0.0))
 	_add_col_box(body, Vector3(1.60, 0.85, 0.60), Vector3(2.45, 0.42, 0.85), Vector3(0.0, -20.0, 0.0))
 	_add_col_box(body, Vector3(0.74, 0.66, 0.74), Vector3(-2.30, 0.33, 0.88))
+	_add_col_box(body, Vector3(0.40, 0.64, 0.40), Vector3(-0.78, 0.32, 1.48))
 
 	var wood := _pbr_mat("photo_wood_slats", Color(0.46, 0.37, 0.30), 0.94)
 	var dark_wood := _pbr_mat("photo_wood_slats", Color(0.24, 0.19, 0.15), 0.96)
@@ -382,15 +416,11 @@ func _build_keeper_booth(at: Vector3, yaw: float, ground: Variant, shadows: Mult
 				if si < spots.size():
 					spots[si] = sxf
 
-	# Trampled wet mud & bootprint threshold decal directly in front of the doorway (photo 10!).
-	var mud_xforms: Array[Transform3D] = []
-	for step_i in 3:
-		var local_p := Vector3(float(step_i - 1) * 0.35, 0.014, 1.85 + float(step_i) * 0.95)
-		var world_p := booth.transform * local_p
-		world_p.y = ground.height(world_p) + 0.016
-		var sz := 2.45 if step_i == 0 else 1.75
-		mud_xforms.append(Transform3D(Basis(Vector3.UP, yaw + float(step_i) * 0.45).scaled(Vector3(sz, 1.0, sz * 0.78)), world_p))
-	_add_decal_mm("ThresholdMudMM", _DEC_MUD, mud_xforms, 0.95)
+	# Trampled wet mud from the doorstep outwards (photo 10!). One plane: three of them in one height flickered.
+	var mud_at := booth.transform * Vector3(0.0, 0.0, 2.85)
+	mud_at.y = ground.height(mud_at) + 0.016
+	var mud: Array[Transform3D] = [Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(2.3, 1.0, 2.4)), mud_at)]
+	_add_decal_mm("ThresholdMudMM", _DEC_MUD, mud, 0.95)
 
 	if shadows != null:
 		var pts: Array[Vector3] = [at, booth.transform * Vector3(2.45, 0.0, 0.85), booth.transform * Vector3(-2.30, 0.0, 0.88)]
@@ -418,7 +448,7 @@ func _gather_woodland(
 ) -> void:
 	# Also exclude unused _box_part helper (keeps code tidy).
 	# Multi-layer dense outskirts: closer mid-ground clusters flanking the street + deep outer birch belt!
-	var attempts := 260
+	var attempts := 320
 	for i in attempts:
 		if birches.size() + alders.size() >= 84:
 			break
@@ -454,6 +484,9 @@ func _gather_woodland(
 		var sc_y := rng.randf_range(0.76, 1.24)
 		var sc_xz := sc_y * rng.randf_range(0.84, 1.12)
 		var xf := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(sc_xz, sc_y, sc_xz)), cand)
+		# A trunk is solid: it leaves a way past everything else that is.
+		if get_parent()._is_solid(cand + Vector3.UP * 1.3, Vector3(TREE_GAP_M * 2.0 + 0.4, 2.0, TREE_GAP_M * 2.0 + 0.4)):
+			continue
 		if i % 3 == 0:
 			alders.append(xf)
 		else:
@@ -478,21 +511,39 @@ func _bark_mat(pbr_set: String, tint: Color, rough: float) -> StandardMaterial3D
 	return m
 
 
-func _add_tree_mm(node_name: String, mesh: Mesh, mat: Material, xforms: Array[Transform3D]) -> void:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = xforms.size()
-	for i in xforms.size():
-		mm.set_instance_transform(i, xforms[i])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = node_name
-	mmi.multimesh = mm
-	mmi.material_override = mat
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.visibility_range_end = 78.0
-	mmi.visibility_range_end_margin = 4.0
-	add_child(mmi)
+func _add_tree_mm(node_name: String, mesh: Mesh, mat: Material, xforms: Array[Transform3D], trunk_radius: float) -> void:
+	for tile in add_tiles(self, node_name, mesh, mat, xforms, TREE_RANGE_M, 4.0):
+		var feet: Array = tile.get_meta(&"spots").map(func(pose: Transform3D) -> Transform3D: return Transform3D(Basis.IDENTITY, pose.origin))
+		_Solids.add_solids(tile, AABB(Vector3(-trunk_radius, 0.0, -trunk_radius), Vector3(trunk_radius * 2.0, TRUNK_M, trunk_radius * 2.0)), feet, true)
+
+
+## One batch per tile of the ground instead of one for the whole district (also the furniture of d11_period_props.gd).
+static func add_tiles(host: Node3D, node_name: String, mesh: Mesh, mat: Material, xforms: Array[Transform3D], reach: float, margin := 0.0) -> Array[MultiMeshInstance3D]:
+	var tiles := {}
+	for pose in xforms:
+		var cell := Vector2i((Vector2(pose.origin.x, pose.origin.z) / TILE_M).floor())
+		if not tiles.has(cell):
+			tiles[cell] = []
+		tiles[cell].append(pose)
+	var out: Array[MultiMeshInstance3D] = []
+	for poses: Array in tiles.values():
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = poses.size()
+		for i in poses.size():
+			mm.set_instance_transform(i, poses[i])
+		var tile := MultiMeshInstance3D.new()
+		tile.name = "%s_%d" % [node_name, out.size()]
+		tile.multimesh = mm
+		tile.material_override = mat
+		tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tile.visibility_range_end = reach
+		tile.visibility_range_end_margin = margin
+		tile.set_meta(&"spots", poses)
+		host.add_child(tile)
+		out.append(tile)
+	return out
 
 
 func _add_decal_mm(node_name: String, tex: Texture2D, xforms: Array[Transform3D], rough: float) -> void:
@@ -506,19 +557,7 @@ func _add_decal_mm(node_name: String, tex: Texture2D, xforms: Array[Transform3D]
 	mat.roughness = rough
 	mat.metallic = 0.0
 	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = q
-	mm.instance_count = xforms.size()
-	for i in xforms.size():
-		mm.set_instance_transform(i, xforms[i])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = node_name
-	mmi.multimesh = mm
-	mmi.material_override = mat
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.visibility_range_end = 52.0
-	add_child(mmi)
+	add_tiles(self, node_name, q, mat, xforms, LEAF_RANGE_M)
 
 
 func _build_forest_garland(arrival: Vector3, booth_at: Vector3, ground: Variant) -> void:
@@ -571,20 +610,6 @@ func _build_forest_garland(arrival: Vector3, booth_at: Vector3, ground: Variant)
 	frame.visibility_range_end = 74.0
 	add_child(frame)
 
-	# Wire occasional creaking wooden booth ambience (respects <= 24 voices cap via AudioManager.has_voice_room).
-	if AudioManager.is_unlocked() and AudioManager.has_voice_room(4):
-		var creak := load("res://assets/audio/sfx/sfx_booth_creak_1980s.ogg") as AudioStream
-		if creak != null:
-			var timer := Timer.new()
-			timer.name = "BoothCreakTimer"
-			timer.wait_time = 24.0
-			timer.autostart = true
-			timer.timeout.connect(func() -> void:
-				if GameManager.is_playing() and AudioManager.is_unlocked() and AudioManager.has_voice_room(4) and is_instance_valid(GameManager.player):
-					if (GameManager.player as Node3D).global_position.distance_to(booth_at) < 18.0:
-						AudioManager.play_sound_3d(creak, booth_at + Vector3.UP * 1.4, -15.0, &"Environment"))
-			add_child(timer)
-
 	var bulb_mesh := SphereMesh.new()
 	bulb_mesh.radius = 0.048
 	bulb_mesh.height = 0.11
@@ -612,6 +637,25 @@ func _build_forest_garland(arrival: Vector3, booth_at: Vector3, ground: Variant)
 	add_child(mmi)
 
 
+## The boards of the booth creak now and then. The street is built before the sound is unlocked, so the clock always runs
+## and asks for a voice only when it strikes.
+func _wind_creak_timer() -> void:
+	var timer := Timer.new()
+	timer.name = "BoothCreakTimer"
+	timer.wait_time = 24.0
+	timer.autostart = true
+	timer.timeout.connect(_creak)
+	add_child(timer)
+
+
+func _creak() -> void:
+	var actor := GameManager.player as Node3D
+	if not GameManager.is_playing() or not is_instance_valid(actor) or not AudioManager.is_unlocked() or not AudioManager.has_voice_room(4):
+		return
+	if actor.global_position.distance_to(to_global(_booth_pos)) < 18.0:
+		AudioManager.play_sound_3d(_CREAK, to_global(_booth_pos) + Vector3.UP * 1.4, -15.0, &"Environment")
+
+
 func _build_forest_mist(arrival: Vector3, booth_at: Vector3, ground: Variant) -> void:
 	var fog_shader := preload("res://assets/shaders/height_fog_card.gdshader")
 	var mat := ShaderMaterial.new()
@@ -636,6 +680,6 @@ func _build_forest_mist(arrival: Vector3, booth_at: Vector3, ground: Variant) ->
 	card.material_override = mat
 	card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	card.visibility_range_end = 68.0
-	card.visible = int(SettingsManager.get_setting("graphics_tier", 2)) >= 1
 	add_child(card)
 	_mist_mm = card
+	_mist_mat = mat

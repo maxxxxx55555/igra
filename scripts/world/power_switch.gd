@@ -275,21 +275,21 @@ func interact_prompt() -> String:
 	var need := _repair_part(_next_stage())
 	return LocalizationManager.tf("PROMPT_REPAIR", [_item_name(need)])
 
-func interact(_player: Node = null) -> void:
+func interact(_player: Node = null) -> bool:
 	if locked or _throwing or district_id == &"" or not is_inside_tree() or is_queued_for_deletion():
-		return
+		return false
 	var pg := get_node_or_null("/root/PowerGrid")
 	if pg == null:
-		return
+		return false
 	var stage: int = _stage()
 	if stage >= DistrictData.Stage.FULL:
 		EventBus.inventory_notice.emit(LocalizationManager.t("DISTRICT_ALREADY_FULL"))
-		return
+		return false
 	# Порядок восстановления города: без соседа-предка район не запитать.
 	if not pg.is_unlocked(district_id):
 		EventBus.inventory_notice.emit(
 			LocalizationManager.tf("NEED_DISTRICT_FIRST", [pg.missing_prerequisite_name(district_id)]))
-		return
+		return false
 
 	var target: int = stage + 1
 	var need := _repair_part(target)
@@ -298,20 +298,22 @@ func interact(_player: Node = null) -> void:
 		if inv == null or not inv.has(need, 1):
 			EventBus.inventory_notice.emit(
 				LocalizationManager.tf("NEED_ITEM", [_item_name(need)]))
-			return
+			return false
 		# Inventory notifications can synchronously re-enter the same breaker.
 		_throwing = true
 		var at := global_position
 		if not inv.remove(need, 1):
 			_throwing = false
-			return
+			return false
 		AudioManager.play_sound_3d(_FUSE_SFX, at, -6.0, &"Environment")
 
-	if pg.advance_district(district_id, target):
+	var repaired: bool = pg.advance_district(district_id, target)
+	if repaired:
 		_on_repaired(target)
 		if is_inside_tree() and not is_queued_for_deletion():
 			GameplayDirector.report_switch_repair(district_id, target, global_position)
 	_throwing = false
+	return repaired
 
 func _on_repaired(stage: int) -> void:
 	EventBus.puzzle_solved.emit(StringName("switch_%s" % String(district_id)), district_id)

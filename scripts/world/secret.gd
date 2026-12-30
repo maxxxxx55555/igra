@@ -98,11 +98,11 @@ func _available() -> bool:
 func interact_prompt() -> String:
 	return LocalizationManager.t("PROMPT_INTERACT")
 
-func interact(player: Node = null) -> void:
+func interact(player: Node = null) -> bool:
 	if not can_interact() or (player != null and player != GameManager.player):
-		return
+		return false
 	if home_district != &"" and String(home_district) != DistrictManager.current_district:
-		return
+		return false
 	# BREAK_REPORT B9: _taken/secret_found/queue_free() used to fire
 	# regardless of whether the item actually fit - a full backpack still
 	# permanently consumed the secret (ProgressTracker records the id,
@@ -114,7 +114,7 @@ func interact(player: Node = null) -> void:
 	_taken = true
 	if not InventoryManager.try_add(item_id, amount):
 		_taken = false
-		return
+		return false
 	# UISFX normally plays this exact sting on secret_found. If UI audio has
 	# not unlocked yet, route it once through the shared, capped UI pool.
 	var ui_ready := UISFX.is_node_ready() and UISFX._can_play()
@@ -125,3 +125,4 @@ func interact(player: Node = null) -> void:
 	var notice: String = LocalizationManager.t("SECRET_FOUND")
 	EventBus.toast_requested.emit(notice if title == "" else "%s — %s" % [notice, title], "secret")
 	queue_free()
+	return true

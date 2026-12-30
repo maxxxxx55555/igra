@@ -192,7 +192,9 @@ func _run() -> void:
 			hud2.call("_refresh_utility_tray")
 		var after_h := tray.size.y if tray != null else 9999.0
 		var tclose := tray.find_child("TrayClose", true, false) as Button if tray != null else null
-		expect(tray != null and is_equal_approx(first_h, after_h) and after_h <= 336.0, "C54 UI-01 UtilityTray stable height on 20 reopens (%.1f vs %.1f)" % [first_h, after_h])
+		# The canvas is shrunk on a small window: 336 px is the glass of an 800x360 phone less its margins.
+		var drawn := get_window().size.y / get_viewport().get_visible_rect().size.y
+		expect(tray != null and is_equal_approx(first_h, after_h) and after_h * drawn <= 336.0, "C54 UI-01 UtilityTray stable height on 20 reopens (%.1f vs %.1f)" % [first_h, after_h])
 		expect(tclose != null and tclose.custom_minimum_size.y >= 48.0, "C54 UI-01 UtilityTray Close >= 48 px")
 		hud2.free()
 

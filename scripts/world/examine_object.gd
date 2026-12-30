@@ -15,10 +15,10 @@ func can_interact() -> bool:
 func interact_prompt() -> String:
 	return LocalizationManager.t("PROMPT_INTERACT") if can_interact() else ""
 
-func interact(player: Node) -> void:
+func interact(player: Node) -> bool:
 	var now := Time.get_ticks_msec()
 	if player != GameManager.player or now < _next_inspect or not can_interact():
-		return
+		return false
 	# Arm before dispatch: a synchronous listener can reenter or remove us.
 	_next_inspect = now + REPEAT_MS
 	var line := text.strip_edges()
@@ -28,3 +28,4 @@ func interact(player: Node) -> void:
 		UISFX.click()
 	_Guard.pulse(player, 8)
 	EventBus.examine_text.emit(line)
+	return true

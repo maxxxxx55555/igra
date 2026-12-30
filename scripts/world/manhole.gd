@@ -57,12 +57,15 @@ class WellInteraction extends Node3D:
 			return false
 		var well := get_parent()
 		return well._climb_time < 0.0 and well._can_act() and (not stash or not well._spent)
-	func interact(player: Node = null) -> void:
-		if can_interact() and (player == null or player == get_parent()._occupant):
-			if stash:
-				get_parent()._claim_stash()
-			else:
-				get_parent()._climb_out()
+	func interact(player: Node = null) -> bool:
+		var well := get_parent()
+		if not can_interact() or (player != null and player != well._occupant):
+			return false
+		if stash:
+			well._claim_stash()
+			return well._spent
+		well._climb_out()
+		return well._climb_time >= 0.0
 	func interact_prompt() -> String:
 		return LocalizationManager.t("WELL_STASH" if stash else "WELL_CLIMB")
 

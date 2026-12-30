@@ -129,6 +129,7 @@ func setup(player_node: Node3D) -> void:
 	call_deferred("_sync_flashlight_optics")
 
 
+## Every light on the hands that has lost its source goes out here, before the frame is drawn. A torch that burns stays.
 func sync_blackout_now() -> void:
 	var stage_on := PowerGrid.get_stage(StringName(DistrictManager.current_district)) > 0
 	var lamp := _LAMPS.near_lamp(_cam) if (stage_on and is_instance_valid(_cam)) else Vector4(0.0, 1.0, 0.0, 0.0)
@@ -136,6 +137,20 @@ func sync_blackout_now() -> void:
 	for pm: ShaderMaterial in [_body_mat, _glove_mat, _pipe_mat, _tape_mat, _sleeve_mat]:
 		if pm != null:
 			pm.set_shader_parameter(&"lamp_near", lamp)
+	if is_instance_valid(_player) and not (bool(_player.get("flashlight_enabled")) and float(_player.get("battery")) > 0.0):
+		_beam_ramp = 0.0
+		_rendered_beam = 0.0
+		for glass: ShaderMaterial in [_body_mat, _lens_mat]:
+			if glass != null:
+				glass.set_shader_parameter(&"beam_intensity", 0.0)
+		if _cone_mat != null:
+			_cone_mat.set_shader_parameter(&"intensity", 0.0)
+		if _cone_mesh != null:
+			_cone_mesh.visible = false
+		if _torch_node != null:
+			_torch_node.visible = false
+	_sync_fill()
+
 
 func _sync_near_lamp() -> void:
 	if not is_instance_valid(_cam):

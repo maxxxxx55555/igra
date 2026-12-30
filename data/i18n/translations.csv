@@ -1897,6 +1897,10 @@ CONTRACT_RISK_DESC,Take a tougher contract for a bigger reward.,Возьми к�
 RELIC_SLOT_TITLE,Relic slot,Ячейка для реликвии
 SURVIVAL_STREAK_BONUS,Bonus for consecutive nights survived,Бонус за несколько ночей подряд без гибели
 DISTRICT_MASTERY_TITLE,District mastery,Освоение района
+KIT_JUMP_CONTRACTS,Contracts,Контракты
+KIT_JUMP_RELICS,Relics,Реликвии
+KIT_JUMP_TINTS,Tints,Стёкла
+KIT_JUMP_MASTERY,Mastery,Освоение
 WORKBENCH_KIT,Keeper's kit,Снаряжение
 CONTRACT_DEAD_GRID,Dead grid,Мёртвая сеть
 CONTRACT_DEAD_GRID_FX,"The torch drinks its battery 45% faster and the field never settles. Scrap and finds: +35%, and a chance of a plan when the district is lit.","Фонарь сажает батарею на 45% быстрее, поле не успокаивается. Лом и находки: +35%, а после запуска района есть шанс получить чертёж."

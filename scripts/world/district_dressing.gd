@@ -92,6 +92,8 @@ var _view_cell := Vector2i(2147483647, 2147483647)
 var _landmark: Node3D = null
 var _district_id: StringName = &""
 var _clear: Array[Vector2] = []
+## The coils of the streets lie on these: x and z of the case, y of the coil. Wave2GameBridge reads them.
+var relay_stands: Array[Vector3] = []
 var _pool_mat: ShaderMaterial = null
 var _fog_mat: ShaderMaterial = null
 var _fog_plane: PlaneMesh
@@ -116,6 +118,9 @@ func build(district_id: StringName, sb: Node) -> void:
 	_inner = _grid * 0.5 - sb.road_width * 0.5 - sb.sidewalk_width
 	_walk = _grid * 0.5 - sb.road_width * 0.5 - sb.sidewalk_width * 0.5
 	_clear = _keep_clear()
+	# W12: the landmark takes its lot first and everything else is seated round it.
+	get_parent().ground.posts = get_parent()._lamp_local_positions
+	_spawn_first_route_identity(get_parent().ground, sb.road_footprints())
 	# The underlying opaque road has its own standing-water mask. Keep
 	# it damp rather than flattening the normals beneath transparent film.
 	var road := sb.get_node_or_null("RoadMM") as MultiMeshInstance3D
@@ -130,15 +135,14 @@ func build(district_id: StringName, sb: Node) -> void:
 	var crates: Array[Transform3D] = []
 	# Outdoor coils need a support at hand height. Reuse the crate draw;
 	# the relay rooms already have work surfaces.
-	var rooms: Array = get_parent().get_parent().get_meta(&"district_rooms", [])
 	var coil_base := preload("res://scripts/overhaul/ProceduralDetailMeshes.gd").module(&"relay").get_aabb().position.y
-	for index in Wave2GameBridge.RELAY_OFFSETS.size():
-		if index >= 2 and index < rooms.size() + 2:
-			continue
-		var anchor := Wave2GameBridge.RELAY_OFFSETS[index]
-		var h: float = anchor.y + coil_base - get_parent().ground.height(anchor)
-		anchor.y = h * 0.5
-		crates.append(Transform3D(Basis.from_scale(Vector3(1, h / _CRATE.get_aabb().size.y, 1)), anchor))
+	var case_box := _CRATE.get_aabb()
+	relay_stands = Wave2GameBridge.street_stands(get_parent() as CityStreetProps, district_id, case_box, _clear)
+	for stand in relay_stands:
+		_clear.append(Vector2(stand.x, stand.z))
+		var base: float = get_parent().ground.footing(AABB(stand + case_box.position, case_box.size))
+		var stretch: float = (stand.y + coil_base - base) / case_box.size.y
+		crates.append(Transform3D(Basis.from_scale(Vector3(1.0, stretch, 1.0)), Vector3(stand.x, base - case_box.position.y * stretch, stand.z)))
 	var first_case := crates.size()
 	var barrels: Array[Transform3D] = []
 	var barrel_colors: Array[Color] = []
@@ -186,7 +190,7 @@ func build(district_id: StringName, sb: Node) -> void:
 				var at: Vector3 = _solid_spot(centre + _road_spot(_rng.randi_range(0, 3), _grid * 0.5 - _walk, _rng.randf_range(-6.0, 6.0), 0.0))
 				if at != Vector3.INF and not _in_corridor(at, clear_roads, float(sb.sidewalk_width) + 0.45):
 					bins.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), Vector3(at.x, GROUND_Y, at.z)))
-	var story: Dictionary = _STORY.place(district_id, _STORY.hiding_spots(get_tree()), _clear, _grid, clear_roads, 0.18)
+	var story: Dictionary = _STORY.place(district_id, _STORY.hiding_spots(get_tree()), _clear, _grid, clear_roads, _Ground.WALK_OPEN_M)
 	var story_from: Dictionary = {"Crates": crates.size(), "Barrels": barrels.size(), "Bins": bins.size(), "Litter": litter.size()}
 	crates.append_array(story["crates"] as Array[Transform3D])
 	if district_id == &"warehouses":
@@ -230,13 +234,13 @@ func build(district_id: StringName, sb: Node) -> void:
 	_add_production_props(sb)
 	_add_setpieces()
 	_add_rest_spot()
-	_fit_furniture(hydrants, _HYDRANT, none)
+	_fit_furniture(hydrants, _HYDRANT, none, _Ground.Site.KERB)
 	var story_barrels: Array[Transform3D] = story["barrels"]
 	var story_bins: Array[Transform3D] = story["bins"]
 	var story_colors: Array[Color] = story["barrel_colors"]
 	_fit_furniture(story_barrels, _BARREL, story_colors, _Ground.Site.YARD)
 	_fit_furniture(story_bins, _BIN, none, _Ground.Site.YARD)
-	_fit_furniture(bins, _BIN, none)
+	_fit_furniture(bins, _BIN, none, _Ground.Site.KERB)
 	_fit_furniture(barrels, _BARREL, barrel_colors, _Ground.Site.YARD)
 	story_from["Barrels"] = barrels.size()
 	story_from["Bins"] = bins.size()
@@ -261,9 +265,11 @@ func build(district_id: StringName, sb: Node) -> void:
 					break
 				var bx := (float(ci) - 1.0) * _grid + cand.x
 				var bz := (float(cj) - 1.0) * _grid + cand.y
-				var bat: Vector3 = get_parent().ground.furnish(Vector3(bx, GROUND_Y, bz), _BIN.get_aabb(), _clear, _Ground.Site.YARD)
+				var turn := Basis(Vector3.UP, float(ci + cj + placed) * 0.7)
+				var bat := Vector3(bx, GROUND_Y, bz)
+				bat = get_parent().ground.furnish(bat, Transform3D(turn, bat) * _BIN.get_aabb(), _clear, _Ground.Site.YARD)
 				if bat != Vector3.INF and clampi(int(floorf((bat.x + 1.5 * _grid) / _grid)), 0, 2) == ci and clampi(int(floorf((bat.z + 1.5 * _grid) / _grid)), 0, 2) == cj:
-					bins.append(Transform3D(Basis(Vector3.UP, float(ci + cj + placed) * 0.7), Vector3(bat.x, GROUND_Y, bat.z)))
+					bins.append(Transform3D(turn, Vector3(bat.x, GROUND_Y, bat.z)))
 					placed += 1
 	_batch("Barrels", _BARREL, barrels, barrel_colors, _rained_on(_plain(Color.WHITE, 0.75, 0.35, true, "rusted_metal")), false)
 	_batch("Bins", _BIN, bins, none, _URBAN.iron_finish(), false)
@@ -495,7 +501,7 @@ func _lamp_pools() -> Array[Transform3D]:
 		out.append(Transform3D(Basis().scaled(Vector3(POOL_M, 1.0, POOL_M)), Vector3(at.x, POOL_Y, at.z)))
 	return out
 
-func _fit_furniture(poses: Array[Transform3D], mesh: Mesh, colors: Array[Color], site := _Ground.Site.WALK) -> void:
+func _fit_furniture(poses: Array[Transform3D], mesh: Mesh, colors: Array[Color], site: _Ground.Site) -> void:
 	var ground := (get_parent() as CityStreetProps).ground
 	var shape := mesh.get_aabb()
 	var kept := 0
@@ -557,6 +563,8 @@ func _solid_spot(at: Vector3) -> Vector3:
 
 func _keep_clear() -> Array[Vector2]:
 	var out: Array[Vector2] = []
+	for stand in relay_stands:
+		out.append(Vector2(stand.x, stand.z))
 	for group in [&"interactable", &"hiding_spot"]:
 		for node in get_tree().get_nodes_in_group(group):
 			var spot := node as Node3D
@@ -1428,8 +1436,6 @@ func _extend_yards(ground: _Ground, half: Vector2, roads: Array[Rect2]) -> void:
 	# Cycle 53 Technique #16: Spawn bounded interactive destructibles (crates, bottles, barricade boards, signs)
 	# strictly inside clear courtyard pockets (never on roads, sidewalks, or spawn).
 	_spawn_destructibles(ground, blocks, roads, clear)
-	# W12: Unmistakable first-route (12-25 m) architectural identity per non-residential district.
-	_spawn_first_route_identity(ground, blocks, roads, clear)
 	_spawn_payphone(ground, inner, clear)
 	# Cycle 55: Block 2 D1 forest outskirts (birch/alder grove, hero keeper booth, EM garland, rift, mud decal)
 	# and Block 3 3-layer 1980s period street furniture & micro-clutter across ALL 11 districts.
@@ -1479,12 +1485,12 @@ func _spawn_payphone(ground: _Ground, inner: Vector2, clear: Array[Vector2]) -> 
 			_PAYPHONE.spawn(self, at, atan2(ground.arrival.x - at.x, ground.arrival.z - at.z), _district_id)
 			return
 
-func _is_solid(at: Vector3, size: Vector3) -> bool:
+func _is_solid(at: Vector3, size: Vector3, turn := Basis.IDENTITY) -> bool:
 	var box := BoxShape3D.new()
 	box.size = size
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = box
-	query.transform.origin = to_global(at)
+	query.transform = global_transform * Transform3D(turn, at)
 	query.collision_mask = 1
 	return not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
@@ -1543,34 +1549,13 @@ func _spawn_destructibles(ground: _Ground, blocks: PackedVector2Array, roads: Ar
 				_DESTR.spawn(holder, kinds[placed], pos, _rng.randf() * TAU)
 				placed += 1
 
-func _spawn_first_route_identity(ground: _Ground, blocks: PackedVector2Array, roads: Array[Rect2], _unused_clear: Array[Vector2]) -> void:
+func _spawn_first_route_identity(ground: _Ground, roads: Array[Rect2]) -> void:
 	if _district_id not in [&"school", &"hospital", &"police", &"warehouses", &"industrial", &"substation", &"power_station"]:
 		return
 	if get_node_or_null("FirstRouteIdentity") != null:
 		return
-	var spawn := Vector2(ground.arrival.x, ground.arrival.z)
-	# Choose a clear front-lot anchor 11..28 m ahead of arrival, strictly off road corridors.
-	var best_at := Vector2.INF
-	var best_score := INF
-	for blk: Vector2 in blocks:
-		var d := blk.distance_to(spawn)
-		if d < 9.0 or d > 34.0:
-			continue
-		var ahead_bonus := -6.0 if blk.y < spawn.y else 0.0
-		var score := absf(d - 18.0) + ahead_bonus
-		if score < best_score and not _in_corridor(Vector3(blk.x, 0.0, blk.y), roads, 2.2):
-			best_score = score
-			best_at = blk
-	if not best_at.is_finite():
-		best_at = spawn + Vector2(10.0, -16.0)
 	var holder := Node3D.new()
 	holder.name = "FirstRouteIdentity"
-	var base_y := ground.height(Vector3(best_at.x, 0.0, best_at.y))
-	holder.position = Vector3(best_at.x, base_y, best_at.y)
-	# Orient frontage toward player arrival.
-	var to_spawn := spawn - best_at
-	holder.rotation.y = atan2(to_spawn.x, to_spawn.y)
-	add_child(holder)
 	var pbr := _PBR_SETS
 	var vlib := _VEHICLES
 	var mk_mat := func(pbr_set: String, tint: Color, rough: float, metal: float = 0.0) -> StandardMaterial3D:
@@ -1711,6 +1696,93 @@ func _spawn_first_route_identity(ground: _Ground, blocks: PackedVector2Array, ro
 			duct.rotation_degrees = Vector3(0.0, 0.0, 90.0)
 			duct.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			holder.add_child(duct)
+	if not _seat_first_route(holder, ground, roads):
+		push_warning("No lot ahead of the arrival in " + String(_district_id))
+		holder.free()
+		return
+	add_child(holder)
+	_add_landmark_solids(holder)
+
+
+## W12: the landmark stands 12-25 m ahead of the arrival, as near to the middle of the view as a free lot allows, and faces it.
+func _seat_first_route(holder: Node3D, ground: _Ground, roads: Array[Rect2]) -> bool:
+	var foot := AABB()
+	for part: MeshInstance3D in holder.get_children():
+		var box := part.transform * part.mesh.get_aabb()
+		foot = foot.merge(box) if foot.has_volume() else box
+	# The distance counts to the building, the first part of the kit, not to its front yard.
+	var heart: Vector3 = (holder.get_child(0) as Node3D).position * Vector3(1.0, 0.0, 1.0)
+	var lots: Array[Array] = []
+	for turn in range(-36, 37, 2):
+		for half_metres in range(24, 51):
+			var reach := half_metres * 0.5
+			var at := ground.arrival + Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(turn)) * reach
+			var facing := atan2(ground.arrival.x - at.x, ground.arrival.z - at.z)
+			# Where a lot is too shallow to turn to the arrival, the front keeps the line of the street.
+			for yaw: float in [facing, snappedf(facing, PI * 0.5)]:
+				lots.append([absf(turn) * 0.35 + absf(reach - 17.0) + absf(angle_difference(yaw, facing)) * 4.0, at, yaw])
+	lots.sort_custom(func(one: Array, two: Array) -> bool: return one[0] < two[0])
+	var best := Transform3D.IDENTITY
+	for lot: Array in lots:
+		var pose := Transform3D(Basis(Vector3.UP, lot[2]), lot[1])
+		pose.origin -= pose.basis * heart
+		pose.origin.y = ground.height(pose.origin)
+		if _lot_is_free(pose, foot, ground, roads):
+			best = pose
+			break
+	if best == Transform3D.IDENTITY:
+		return false
+	holder.transform = best
+	ground.protect(best * foot)
+	for ix in 5:
+		for iz in 4:
+			var taken := best * (foot.position + foot.size * Vector3(ix / 4.0, 0.0, iz / 3.0))
+			_clear.append(Vector2(taken.x, taken.z))
+	return true
+
+
+## The turned footprint itself, not the box round it: off the walks and rooms, and clear of every body that stands already.
+func _lot_is_free(pose: Transform3D, foot: AABB, ground: _Ground, roads: Array[Rect2]) -> bool:
+	for ix in 7:
+		for iz in 5:
+			var at := pose * (foot.position + foot.size * Vector3(ix / 6.0, 0.0, iz / 4.0))
+			if _in_corridor(at, roads, _Ground.WALK_OPEN_M) or get_parent().is_room_reserved(at):
+				return false
+			for other in ground._furniture:
+				if other.has_point(Vector2(at.x, at.z)):
+					return false
+	var room := pose * Transform3D(Basis.IDENTITY, foot.get_center() + Vector3.UP * 0.4)
+	if _is_solid(room.origin, foot.size + Vector3(0.2, -0.4, 0.2), room.basis):
+		return false
+	var eye := to_global(ground.arrival + Vector3.UP * 1.7)
+	var top := to_global(pose * Vector3(0.0, minf(2.6, foot.end.y), 0.0))
+	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, top, 1)).is_empty()
+
+
+## One body with a shape for every part a walking player can meet. Glass, frames and signs lie in the walls that carry them.
+func _add_landmark_solids(holder: Node3D) -> void:
+	var body := StaticBody3D.new()
+	body.name = "Solids_FirstRouteIdentity"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	for part: MeshInstance3D in holder.get_children():
+		var shell := part.mesh.get_aabb()
+		var box := part.transform * shell
+		if box.position.y > 2.0 or shell.size[shell.size.min_axis_index()] < 0.07 or String(part.name).contains("Win") or String(part.name).contains("Glaz"):
+			continue
+		var collider := CollisionShape3D.new()
+		if part.mesh is CylinderMesh:
+			var round_shape := CylinderShape3D.new()
+			round_shape.radius = (part.mesh as CylinderMesh).bottom_radius
+			round_shape.height = (part.mesh as CylinderMesh).height
+			collider.shape = round_shape
+		else:
+			var block := BoxShape3D.new()
+			block.size = shell.size
+			collider.shape = block
+		collider.transform = part.transform * Transform3D(Basis.IDENTITY, shell.get_center())
+		body.add_child(collider)
+	holder.add_child(body)
 
 func _frame_yards() -> void:
 	var camera := get_viewport().get_camera_3d()

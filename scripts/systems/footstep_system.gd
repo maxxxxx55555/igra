@@ -117,18 +117,11 @@ func play_step(state: int, speed: float, weight_kg: float) -> void:
 	if not is_instance_valid(_player) or not is_instance_valid(_raycast) or _step_stream == null:
 		return
 	# Crouch uses the quiet walk take. Idle stays silent.
-	if state == STATE_IDLE or not AudioManager.is_unlocked() or AudioManager.is_suspended():
-		return
-	if not GameManager.is_playing() or not is_inside_tree() or get_tree().paused:
-		return
-
-	# Keep two slots for simultaneous detection and attack warnings.
-	if not AudioManager.has_voice_room(1 if _audio_player.playing else 2):
+	if state == STATE_IDLE or not GameManager.is_playing() or not is_inside_tree() or get_tree().paused:
 		return
 	_raycast.force_raycast_update()
 	_road_water = false
 	var surface := _detect_material()
-	_step_counter += 1
 
 	# The player owns stride timing. Accumulate splash accents only on wet
 	# roads, leaving explicit puddles and the fourth-step load clank intact.
@@ -141,13 +134,17 @@ func play_step(state: int, speed: float, weight_kg: float) -> void:
 			surface = "puddle"
 	else:
 		_wet_stride = 0.0
+	# Cycle 54 Tech #12: the water moves under the sole whether or not a voice is free for its sound.
+	if surface in ["puddle", "asphalt_wet"] and WeatherSystem.rain_strength() > 0.25 and _raycast.is_colliding():
+		preload("res://scripts/effects/vfx_pool.gd").puddle_ripple(get_tree(), _raycast.get_collision_point() + _raycast.get_collision_normal() * 0.025)
+	# Keep two slots for simultaneous detection and attack warnings.
+	if not AudioManager.is_unlocked() or AudioManager.is_suspended() or not AudioManager.has_voice_room(1 if _audio_player.playing else 2):
+		return
+	_step_counter += 1
 	var mat: Dictionary = MATERIALS.get(surface, MATERIALS["default"])
 	var volume := float(mat["volume"]) + linear_to_db(float(SPEED_VOLUME.get(state, 1.0)))
 	if not _play(_next_take(surface, state), volume, _step_pitch(surface, state)):
 		return
-	# Cycle 54 Tech #12: Lightweight pooled wet-puddle step ripple (<= 6 rings, 1 batched draw, 0 lights).
-	if (surface == "puddle" or surface == "asphalt_wet") and WeatherSystem.rain_strength() > 0.25 and is_instance_valid(_player):
-		preload("res://scripts/effects/vfx_pool.gd").puddle_ripple(get_tree(), _player.global_position)
 	# The optional pack sound borrows a pooled voice and never cuts off the sole.
 	if state in [STATE_WALK, STATE_RUN] and weight_kg > WEIGHT_CLANK_THRESHOLD and _step_counter % 4 == 0:
 		if _streams.has(CLANK_SAMPLE):
