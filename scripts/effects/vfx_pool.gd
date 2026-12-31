@@ -54,6 +54,7 @@ class PuddleRipples extends MultiMeshInstance3D:
 		mat.metallic_specular = 0.65
 		mat.no_depth_test = false
 		mat.cull_mode = BaseMaterial3D.CULL_BACK
+		mat.vertex_color_use_as_albedo = true  # the ring fades with its colour
 		var grad := Gradient.new()
 		grad.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color(1, 1, 1, 0.85), Color(1, 1, 1, 0)])
 		grad.offsets = PackedFloat32Array([0.0, 0.62, 0.82, 1.0])
@@ -84,7 +85,7 @@ class PuddleRipples extends MultiMeshInstance3D:
 		var slot := _next
 		_next = (_next + 1) % CAPACITY
 		_ages[slot] = 0.0
-		_spots[slot] = Vector3(pos.x, pos.y + 0.03, pos.z)
+		_spots[slot] = pos
 		set_process(true)
 
 	func _process(delta: float) -> void:

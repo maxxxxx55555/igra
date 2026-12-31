@@ -3441,7 +3441,7 @@ func _refresh_utility_tray() -> void:
 	var inset := UiScale.insets(vp)
 	var safe_w := maxf(240.0, vp.x - inset.x - inset.z - 24.0)
 	var safe_h := maxf(180.0, vp.y - inset.y - inset.w - 24.0)
-	var btn_h := maxf(48.0, minf(ceilf(51.0 * u_sc), 64.0))
+	var btn_h := ceilf(48.0 * u_sc)  # 48 px on the glass, however far the canvas is shrunk
 	var gap := maxf(8.0, ceilf(8.0 * u_sc))
 	var font_px := maxi(16, ceili(16.0 * u_sc))
 	col.add_theme_constant_override("separation", roundi(gap))

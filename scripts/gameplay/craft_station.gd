@@ -35,12 +35,13 @@ func can_interact() -> bool:
 func _can_open(player: Node) -> bool:
 	return _Guard.live(self, player) and not UIManager.is_hud_blocked()
 
-func interact(player: Node) -> void:
+func interact(player: Node) -> bool:
 	if not _can_open(player):
-		return
+		return false
 	_Guard.pulse(player)
 	AudioManager.play_sound_3d(_OPEN_SFX, global_position, -6.0, &"Environment")
 	UIManager.open(&"workbench")
+	return true
 
 func interact_prompt() -> String:
 	return LocalizationManager.t("PROMPT_WORKBENCH")

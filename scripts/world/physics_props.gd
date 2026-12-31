@@ -30,13 +30,19 @@ class Ground extends RefCounted:
 	var _kerbs: Array[Rect2] = []
 	# Only for this build. Keep the full transformed footprint, including
 	# projecting bin lids, bench ends and the rotated hiding-spot shells.
-	enum Site { WALK, YARD, STORY, DETAIL }
+	# KERB is the lay-by at the outer edge of a walk.
+	enum Site { WALK, YARD, STORY, DETAIL, KERB }
 	const FURNITURE_GAP_M := 1.65
+	## What stands loose in the street leaves this much of the walk open, measured from the road.
+	const WALK_OPEN_M := 1.45
 	var _furniture: Array[Rect2] = []
 	var _roads: Array[Rect2] = []
 	var _pools: Array[Rect2] = []
 	var _walks: Array[Vector2] = []
 	var _yards: Array[Vector2] = []
+	var laybys: Array[Vector2] = []
+	## The lamp posts (CityStreetProps). What is seated round them needs no nudge back onto the walk.
+	var posts: Array[Vector3] = []
 	var block_radius: float
 	var arrival := Vector3(-8.0, 0.0, -8.0)  # WorldRuntime.PLAYER_SPAWN_POS, XZ only
 
@@ -70,6 +76,8 @@ class Ground extends RefCounted:
 					var curb := Vector2(at.x, at.z) + across * side * span
 					_walks.append(curb - across * side * (span - half) * 0.45)
 					_yards.append(curb + across * side * 1.45)
+					# On a narrow walk the line lies a little behind it: a case is 0.73 m deep.
+					laybys.append(curb + across * side * maxf(0.0, WALK_OPEN_M + 0.4 - (span - half)))
 
 	# Real road axes are irregular. Clamp the entire rotated patch to
 	# asphalt, not the nominal block grid (which can put it on bare soil).
@@ -154,11 +162,14 @@ class Ground extends RefCounted:
 						return point
 		# Usually only the nearest 1–2 slots need a full footprint test.
 		# Stable coordinate ties also make repeat visits deterministic.
-		var yard := site == Site.YARD or site == Site.DETAIL
+		var slots: Array = [_walks, _yards]
+		if site in [Site.YARD, Site.DETAIL]:
+			slots = [_yards, laybys if site == Site.YARD else _walks]
+		elif site == Site.KERB:
+			slots = [laybys, _yards]
 		var nearest := Vector2.INF
 		var best := INF
-		for pass_index in 2:
-			var candidates := _yards if yard else _walks
+		for candidates: Array[Vector2] in slots:
 			var ranked: Array[Vector3] = []
 			for point in candidates:
 				var distance := point.distance_squared_to(origin)
@@ -174,8 +185,13 @@ class Ground extends RefCounted:
 					break
 			if best < 100.0:
 				break
-			yard = not yard
 		return nearest
+
+	func on_road(area: Rect2, margin := 0.0) -> bool:
+		for road in _roads:
+			if road.grow(margin).intersects(area):
+				return true
+		return false
 
 	func on_paving(point: Vector2, margin := 0.0) -> bool:
 		for strip in _paved:
@@ -189,12 +205,16 @@ class Ground extends RefCounted:
 			return false
 		if site != Site.STORY:
 			# W11: Reserve road + sidewalk corridor (>= 1.4 m) for static furniture/clutter.
-			var pad := 1.45 if site == Site.DETAIL else 0.22
-			for road in _roads:
-				if area.intersects(road.grow(pad)):
-					return false
+			# Benches and avenue trees belong on the pavement itself.
+			if on_road(area, 0.22 if site == Site.WALK else WALK_OPEN_M):
+				return false
 		if not separated(area, 0.2 if site == Site.DETAIL else FURNITURE_GAP_M):
 			return false
+		if site != Site.WALK:
+			var berth := area.grow(0.45)
+			for post in posts:
+				if berth.has_point(Vector2(post.x, post.z)):
+					return false
 		for point in clear:
 			if at.distance_squared_to(point) < 1.8 * 1.8:
 				return false
@@ -225,6 +245,13 @@ class Ground extends RefCounted:
 				return 0.06
 		return CitySkyline.GROUND_TOP
 
+	## The highest ground under the four corners of a box (W14: nothing hangs over a kerb).
+	func footing(box: AABB) -> float:
+		var level := height(box.get_center())
+		for corner: Vector3 in [box.position, box.end, Vector3(box.position.x, 0.0, box.end.z), Vector3(box.end.x, 0.0, box.position.z)]:
+			level = maxf(level, height(corner))
+		return level
+
 	func avoid(at: Vector3, margin: float) -> void:
 		var p := Vector2(at.x, at.z)
 		reserved.append(Rect2(p, Vector2.ZERO).grow(margin))
@@ -242,14 +269,7 @@ class Ground extends RefCounted:
 		for i in poses.size():
 			var t: Transform3D = poses[i]
 			var box := t * shape
-			var base := height(t.origin)
-			# W14: Sample all 4 bottom OBB corners so solid props don't overhang kerbs (use highest supported corner).
-			if solid:
-				var c0 := height(Vector3(box.position.x, t.origin.y, box.position.z))
-				var c1 := height(Vector3(box.end.x, t.origin.y, box.position.z))
-				var c2 := height(Vector3(box.position.x, t.origin.y, box.end.z))
-				var c3 := height(Vector3(box.end.x, t.origin.y, box.end.z))
-				base = maxf(base, maxf(maxf(c0, c1), maxf(c2, c3)))
+			var base := maxf(height(t.origin), footing(box)) if solid else height(t.origin)
 			if crates and box.position.y > 0.44:
 				# W14: Require real footprint overlap (>= 60%) with a lower crate; otherwise snap onto best overlapping support or drop to ground.
 				var top_fp := Rect2(box.position.x, box.position.z, box.size.x, box.size.z)

@@ -13,7 +13,7 @@ const SFX_WOOD_PATH := "res://assets/audio/sfx/sfx_break_wood.ogg"
 const SFX_GLASS_PATH := "res://assets/audio/sfx/sfx_break_glass.ogg"
 const SFX_METAL_PATH := "res://assets/audio/sfx/sfx_break_metal.ogg"
 
-static var _active_shards: Array[Node3D] = []
+static var _pool: _ShardPool
 static var _shared_mats: Dictionary = {}
 
 @export var kind: Kind = Kind.WOOD_CRATE
@@ -24,51 +24,79 @@ var _broken: bool = false
 var _mesh: MeshInstance3D = null
 var _shape: CollisionShape3D = null
 
-class _ShardCluster extends Node3D:
-	var owner_script: Script = null
+## All the debris of the street: 24 pieces made once and thrown again, the oldest first.
+class _ShardPool extends Node3D:
 	var _pieces: Array[MeshInstance3D] = []
-	var _vels: Array[Vector3] = []
-	var _spins: Array[Vector3] = []
-	var _age: float = 0.0
-	var _life: float = SHARD_LIFE_SEC
+	var _sizes := PackedVector3Array()
+	var _vels := PackedVector3Array()
+	var _spins := PackedVector3Array()
+	var _floors := PackedFloat32Array()
+	var _ages := PackedFloat32Array()
+	var _next := 0
+
+	func _init() -> void:
+		name = "DestructibleShards"
+		top_level = true
+		var block := BoxMesh.new()
+		for data: Variant in [_sizes, _vels, _spins, _floors, _ages]:
+			data.resize(MAX_ACTIVE_SHARDS)
+		for i in MAX_ACTIVE_SHARDS:
+			var piece := MeshInstance3D.new()
+			piece.mesh = block
+			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			piece.hide()
+			add_child(piece)
+			_pieces.append(piece)
+		set_process(false)
+
+	func throw_piece(size: Vector3, mat: Material, at: Vector3, floor_y: float, vel: Vector3, spin: Vector3) -> void:
+		var i := _next
+		_next = (_next + 1) % MAX_ACTIVE_SHARDS
+		_sizes[i] = size
+		_vels[i] = vel
+		_spins[i] = spin
+		_floors[i] = floor_y
+		_ages[i] = 0.0
+		_pieces[i].material_override = mat
+		_pieces[i].transform = Transform3D(Basis.from_scale(size), at)
+		_pieces[i].show()
+		set_process(true)
+
+	func live() -> int:
+		return _pieces.reduce(func(sum: int, piece: MeshInstance3D) -> int: return sum + int(piece.visible), 0)
 
 	func _process(delta: float) -> void:
-		_age += delta
-		if _age >= _life:
-			if owner_script != null:
-				owner_script.call("_unregister_shards", self)
-			queue_free()
-			return
-		var fade := 1.0 - smoothstep(_life * 0.65, _life, _age)
-		for i in _pieces.size():
-			var p := _pieces[i]
-			if not is_instance_valid(p):
+		var moving := false
+		for i in MAX_ACTIVE_SHARDS:
+			var piece := _pieces[i]
+			if not piece.visible:
 				continue
-			var v := _vels[i]
-			v.y -= 11.5 * delta
-			p.position += v * delta
-			if p.position.y < 0.04:
-				p.position.y = 0.04
-				v.y = absf(v.y) * 0.28
-				v.x *= 0.62
-				v.z *= 0.62
+			_ages[i] += delta
+			if _ages[i] >= SHARD_LIFE_SEC:
+				piece.hide()
+				continue
+			moving = true
+			var v := _vels[i] + Vector3.DOWN * 11.5 * delta
+			var at := piece.position + v * delta
+			if at.y < _floors[i]:
+				at.y = _floors[i]
+				v = Vector3(v.x * 0.62, absf(v.y) * 0.28, v.z * 0.62)
 			_vels[i] = v
-			p.rotation += _spins[i] * delta
-			p.scale = Vector3.ONE * fade
+			piece.position = at
+			piece.rotation += _spins[i] * delta
+			piece.scale = _sizes[i] * maxf(0.001, 1.0 - smoothstep(SHARD_LIFE_SEC * 0.65, SHARD_LIFE_SEC, _ages[i]))
+		if not moving:
+			set_process(false)
 
-static func _unregister_shards(cluster: Node3D) -> void:
-	_active_shards.erase(cluster)
 
 static func active_shard_count() -> int:
-	var count := 0
-	for c in _active_shards:
-		if is_instance_valid(c):
-			count += c.get_child_count()
-	return count
+	return _pool.live() if is_instance_valid(_pool) else 0
 
 static func clear_shared_cache() -> void:
 	_shared_mats.clear()
-	_active_shards.clear()
+	if is_instance_valid(_pool):
+		_pool.queue_free()
+	_pool = null
 
 static func spawn(parent: Node3D, prop_kind: int, pos: Vector3, yaw_rad: float = 0.0) -> StaticBody3D:
 	var script_res := load("res://scripts/world/destructible_prop.gd") as Script
@@ -213,48 +241,23 @@ func _spawn_shards(impulse_dir: Vector3) -> void:
 	var host := get_parent()
 	if host == null or not is_instance_valid(host):
 		return
-	var shard_n := 5 if kind == Kind.WOOD_CRATE else 4
-	# A05: Purge invalid entries and detach oldest immediately BEFORE queue_free()
-	# so live in-tree shard meshes NEVER exceed MAX_ACTIVE_SHARDS (24) on ANY tick!
-	var i_clean := _active_shards.size() - 1
-	while i_clean >= 0:
-		var cand := _active_shards[i_clean]
-		if not is_instance_valid(cand) or not cand.is_inside_tree():
-			_active_shards.remove_at(i_clean)
-		i_clean -= 1
-	while _active_shards.size() > 0 and active_shard_count() + shard_n > MAX_ACTIVE_SHARDS:
-		var oldest := _active_shards.pop_front() as Node3D
-		if is_instance_valid(oldest):
-			if oldest.get_parent() != null:
-				oldest.get_parent().remove_child(oldest)
-			oldest.queue_free()
-	var cluster := _ShardCluster.new()
-	cluster.owner_script = get_script() as Script
-	cluster.name = "DestructibleShards"
-	host.add_child(cluster)
-	cluster.global_position = global_position
+	var scene := get_tree().current_scene
+	if not is_instance_valid(_pool) or _pool.is_queued_for_deletion() or not _pool.is_inside_tree():
+		_pool = _ShardPool.new()
+		(scene if scene != null and scene.is_inside_tree() else host).add_child(_pool)
 	var mat := _mat_for(kind)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(name) ^ Time.get_ticks_msec()
-	for i in shard_n:
-		var piece := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		if kind == Kind.GLASS_BOTTLE:
-			bm.size = Vector3(0.06, 0.08, 0.015)
-		elif kind == Kind.METAL_SIGN:
-			bm.size = Vector3(0.18, 0.14, 0.025)
-		else:
-			bm.size = Vector3(rng.randf_range(0.16, 0.34), rng.randf_range(0.04, 0.08), rng.randf_range(0.05, 0.12))
-		piece.mesh = bm
-		piece.material_override = mat
-		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		piece.position = Vector3(rng.randf_range(-0.18, 0.18), rng.randf_range(0.16, 0.45), rng.randf_range(-0.18, 0.18))
-		cluster.add_child(piece)
-		cluster._pieces.append(piece)
+	for i in 5 if kind == Kind.WOOD_CRATE else 4:
+		var size := Vector3(0.06, 0.08, 0.015)
+		if kind == Kind.METAL_SIGN:
+			size = Vector3(0.18, 0.14, 0.025)
+		elif kind != Kind.GLASS_BOTTLE:
+			size = Vector3(rng.randf_range(0.16, 0.34), rng.randf_range(0.04, 0.08), rng.randf_range(0.05, 0.12))
+		var at := global_position + Vector3(rng.randf_range(-0.18, 0.18), rng.randf_range(0.16, 0.45), rng.randf_range(-0.18, 0.18))
 		var spread := Vector3(rng.randf_range(-1.8, 1.8), rng.randf_range(1.6, 3.8), rng.randf_range(-1.8, 1.8))
-		cluster._vels.append(impulse_dir * 2.2 + spread)
-		cluster._spins.append(Vector3(rng.randf_range(-7.0, 7.0), rng.randf_range(-7.0, 7.0), rng.randf_range(-7.0, 7.0)))
-	_active_shards.append(cluster)
+		var spin := Vector3(rng.randf_range(-7.0, 7.0), rng.randf_range(-7.0, 7.0), rng.randf_range(-7.0, 7.0))
+		_pool.throw_piece(size, mat, at, global_position.y + 0.04, impulse_dir * 2.2 + spread, spin)
 
 static func _mat_for(prop_kind: Kind) -> Material:
 	if _shared_mats.has(prop_kind):

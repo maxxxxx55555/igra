@@ -244,6 +244,11 @@ func _build_content(expected_id: int) -> void:
 		return
 	if _root.get_instance_id() != expected_id or _root.has_node("Wave2Content"):
 		return
+	# Behind the loading curtain the street comes up over several frames, and its dressing decides where the stands are.
+	var props := _root.get_node_or_null("Props") as CityStreetProps
+	if props != null and props.chunk_progress < 1.0 and props.has_node(props.street_builder_path):
+		get_tree().process_frame.connect(_build_content.bind(expected_id), CONNECT_ONE_SHOT)
+		return
 	_content = Node3D.new()
 	_content.name = "Wave2Content"
 	_root.add_child(_content)
@@ -251,15 +256,19 @@ func _build_content(expected_id: int) -> void:
 	_half = DistrictArchitect11.half_size(DistrictArchitect11.blueprint(_district_id))
 	_roads = DistrictLoot.street_strips(_root)
 	_anchors.clear()
+	var dressing: Node = props.get_node_or_null("DistrictDressing") if props != null else null
+	var stands: Array[Vector3] = []
+	if dressing != null:
+		stands = dressing.get("relay_stands")
 	var street_slot := 0
 	for i in RELAY_OFFSETS.size():
 		if i >= 2 and i - 2 < rooms.size():
 			_make_relay(i, _tabletop(rooms[i - 2]))
-		else:
-			var at := _street_anchor(i, street_slot)
-			_seat_case(street_slot, at)
-			_make_relay(i, at)
-			street_slot += 1
+			continue
+		var at := stands[street_slot] if street_slot < stands.size() else RELAY_OFFSETS[i]
+		_anchors.append(Vector2(at.x, at.z))
+		_make_relay(i, at)
+		street_slot += 1
 	_make_lane_cache()
 	_make_fusebox()
 	_make_gate()
@@ -307,20 +316,47 @@ func _holder(kind: StringName, title: String, at: Vector3, part_id := "") -> Nod
 	holder.add_to_group(&"interactable")
 	return holder
 
-func _street_anchor(index: int, slot: int) -> Vector3:
-	var route: Array = STREET_FORKS.get(_district_id, [])
-	var at := RELAY_OFFSETS[index]
-	var point := Vector2(at.x, at.z)
-	if slot < route.size():
-		point = route[slot]
-	if index >= 2:
-		point = _outer_site(point, 0.86)
-	point = _reserve_anchor(point)
-	return Vector3(point.x, at.y, point.y)
+## W04: the coils of the streets wait on cases in the lay-bys nearest to their authored forks: off the road, clear of the
+## walk, the lamp posts and whatever stands there already. The dressing sets the cases, _build_content the coils on them.
+static func street_stands(props: CityStreetProps, district_id: StringName, case_box: AABB, clear: Array[Vector2]) -> Array[Vector3]:
+	var rooms: int = (props.get_parent().get_meta(&"district_rooms", []) as Array).size()
+	var half := DistrictArchitect11.half_size(DistrictArchitect11.blueprint(district_id))
+	var route: Array = STREET_FORKS.get(district_id, [])
+	var out: Array[Vector3] = []
+	for index in RELAY_OFFSETS.size():
+		if index >= 2 and index - 2 < rooms:
+			continue
+		var point := Vector2(RELAY_OFFSETS[index].x, RELAY_OFFSETS[index].z)
+		if out.size() < route.size():
+			point = route[out.size()]
+		if index >= 2:
+			point = _outer_site(point, half, 0.86)
+		point = _layby(props, point, case_box, out, clear)
+		out.append(Vector3(point.x, RELAY_OFFSETS[index].y, point.y))
+	return out
 
 
-func _outer_site(point: Vector2, fraction: float) -> Vector2:
-	return point / maxf(absf(point.x), absf(point.y)) * _half * fraction
+static func _layby(props: CityStreetProps, target: Vector2, case_box: AABB, taken: Array[Vector3], clear: Array[Vector2]) -> Vector2:
+	var best := target
+	var cost := INF
+	var spare := target
+	var spare_cost := INF
+	for lot in props.ground.laybys:
+		var distance := lot.distance_squared_to(target)
+		if distance >= cost or taken.any(func(other: Vector3) -> bool: return Vector2(other.x, other.z).distance_to(lot) < 3.5):
+			continue
+		var foot := Rect2(lot.x + case_box.position.x, lot.y + case_box.position.z, case_box.size.x, case_box.size.z)
+		if distance < spare_cost and not props.ground.on_road(foot):
+			spare = lot
+			spare_cost = distance
+		if props.ground._fits(foot, lot, clear, CityStreetProps._Physics.Ground.Site.KERB):
+			best = lot
+			cost = distance
+	return best if cost < INF else spare
+
+
+static func _outer_site(point: Vector2, half: Vector2, fraction: float) -> Vector2:
+	return point / maxf(absf(point.x), absf(point.y)) * half * fraction
 
 
 # Room construction excludes asphalt. Keep a full approach on that surface
@@ -349,27 +385,6 @@ func _tabletop(room: Dictionary) -> Vector3:
 	var bottom := DETAIL.module(&"relay").get_aabb().position.y
 	var inset := Vector3(-0.24, -0.06 - bottom, 0.12)
 	return _root.to_local(desk + room.root.global_basis * inset)
-
-
-func _seat_case(slot: int, at: Vector3) -> void:
-	# DistrictDressing batches the outdoor stands first, even when a save
-	# has spent a token. Move that same slot before loose props are placed.
-	var props := _root.get_node_or_null("Props") as CityStreetProps
-	if props == null or props.ground == null:
-		return
-	var cases := props.get_node_or_null("DistrictDressing/Crates") as MultiMeshInstance3D
-	if cases == null or slot >= cases.multimesh.instance_count:
-		return
-	var shell := cases.multimesh.mesh.get_aabb()
-	var base: float = props.ground.height(at)
-	var top := at.y + DETAIL.module(&"relay").get_aabb().position.y
-	var stretch := (top - base) / shell.size.y
-	at.y = base - shell.position.y * stretch
-	var pose := Transform3D(Basis.from_scale(Vector3(1.0, stretch, 1.0)), at)
-	cases.multimesh.set_instance_transform(slot, pose)
-	var spots: Array = cases.get_meta(&"spots")
-	spots[slot] = pose
-	props.ground.protect(pose * shell)
 
 
 func _make_relay(i: int, at: Vector3) -> void:
@@ -404,7 +419,7 @@ func _make_lane_cache() -> void:
 	if props == null or props.ground == null:
 		return
 	var bearing := Vector2(-1, 0.35) if _district_id == &"hospital" else Vector2(-1, -0.25)
-	var point := _reserve_anchor(_outer_site(bearing, 0.78))
+	var point := _reserve_anchor(_outer_site(bearing, _half, 0.78))
 	var center := Vector3(point.x, 0, point.y)
 	var items: Array = LANE_SALVAGE[_district_id]
 	# Resolve after startup: this bridge can be loaded while the pickup scene is still being parsed.
@@ -457,7 +472,7 @@ func _dark_metal() -> StandardMaterial3D:
 
 func _make_fusebox() -> void:
 	var site: Vector3 = FUSE_SITES.get(_district_id, Vector3(FUSEBOX_POS.x, 0.0, FUSEBOX_POS.z))
-	var point := _reserve_anchor(_outer_site(Vector2(site.x, site.z), 0.72))
+	var point := _reserve_anchor(_outer_site(Vector2(site.x, site.z), _half, 0.72))
 	var holder := _holder(&"fusebox", "DistrictFusebox", Vector3(point.x, FUSEBOX_POS.y, point.y))
 	holder.rotation.y = site.y
 	DETAIL.place(holder, &"cabinet", "Cabinet", Vector3.ZERO).material_override = _dark_metal()

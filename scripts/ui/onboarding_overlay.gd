@@ -3,6 +3,9 @@ extends CanvasLayer
 ## A player has no way round it. Skip, and a Next that ends the last page, exist for the test harnesses only (TutorialSystem.harness).
 const TRANSITION_SECONDS := 0.14
 const READY_SECONDS := 1.1  ## the three green rows stay this long before the street is live
+## Widths of the card and sizes of its words, from the best to the least; the smallest words are still 13 px on the glass.
+const _WIDTHS: Array[float] = [430.0, 380.0, 330.0, 290.0, 250.0, 220.0, 190.0, 168.0]
+const _WORDS: Array[float] = [1.0, 0.92, 0.84, 0.76]
 const TOUR := &"onboarding_tour"  ## from the second page on the street and its HUD are live, and nobody in it moves
 const _TERMINAL_LAYOUT := preload("res://scripts/ui/terminal_layout.gd")
 const _TOUCH_LAYOUT := preload("res://scripts/ui/hud_touch_layout.gd")
@@ -53,6 +56,8 @@ var _transition: Tween
 var _done := {}  ## what the player has done on the last page
 var _ready_left := -1.0
 var _seat_left := 0.0
+var _seated: Array = []  ## what the place of the card was worked out from
+var _seat := Rect2()
 var _pool: Node  ## lets the creatures near the player go four times a second, so it stands still with them
 var _bound_interactor: Node = null
 var _held := {}  ## who stands still during the lesson, and how they ran before
@@ -369,6 +374,8 @@ func _add_task(id: StringName, words: String) -> void:
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(box)
 	var label := Label.new()
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var action: StringName = {&"torch": &"flashlight_toggle", &"attack": &"attack", &"hand": &"interact"}[id]
 	label.text = words if _touch else "%s  ·  %s" % [words, _key(action)]
 	label.add_theme_color_override("font_color", UnslopThemeStyler.EMERALD.lightened(0.3) if done else UnslopThemeStyler.INK)
@@ -409,25 +416,8 @@ func _fit_plate() -> void:
 	if not _showing or not is_instance_valid(_card) or not _card.is_inside_tree():
 		return
 	var unit := _TERMINAL_LAYOUT.sheet_scale(get_viewport())
-	var story := _index == 0
-	var words := ThemeProvider.size_step((21.0 if story else 17.0) * unit)
-	_heading.add_theme_font_size_override("font_size", ThemeProvider.size_step((34.0 if story else 22.0) * unit))
-	_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if story else HORIZONTAL_ALIGNMENT_LEFT
-	_count.add_theme_font_size_override("font_size", ThemeProvider.size_step(16.0 * unit))
-	_body.add_theme_constant_override("separation", roundi((12.0 if story else 8.0) * unit))
-	(_body.get_parent() as VBoxContainer).add_theme_constant_override("separation", roundi((14.0 if story else 8.0) * unit))
-	var face := _card.get_theme_stylebox(&"panel")
-	face.content_margin_left = 20.0 * unit
-	face.content_margin_right = 20.0 * unit
-	face.content_margin_top = 12.0 * unit
-	face.content_margin_bottom = 12.0 * unit
-	for row: Node in _body.get_children():
-		if row is RichTextLabel:
-			(row as RichTextLabel).add_theme_font_size_override("normal_font_size", words)
-		else:
-			(row.get_child(0) as Control).custom_minimum_size = Vector2.ONE * roundf(26.0 * unit)
-			(row.get_child(1) as Label).add_theme_font_size_override("font_size", ThemeProvider.size_step(18.0 * unit))
-			(row as HBoxContainer).add_theme_constant_override("separation", roundi(10.0 * unit))
+	_seated.clear()
+	_dress(unit)
 	# Even the lowest frame of the shared press pulse retains a full touch target, and the pulse reserves its own room.
 	_bar.add_theme_constant_override("separation", roundi(16.0 * unit))
 	for button: Button in [_skip, _next]:
@@ -447,6 +437,29 @@ func _fit_plate() -> void:
 		(plate as Label).add_theme_stylebox_override("normal", box)
 		(plate as Label).add_theme_font_size_override("font_size", ThemeProvider.size_step(16.0 * unit))
 	_seat_plate()
+
+
+## The words of the card and the air around them. The buttons keep their size: they are for a thumb.
+func _dress(unit: float) -> void:
+	var story := _index == 0
+	var words := ThemeProvider.size_step((21.0 if story else 17.0) * unit)
+	_heading.add_theme_font_size_override("font_size", ThemeProvider.size_step((34.0 if story else 22.0) * unit))
+	_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if story else HORIZONTAL_ALIGNMENT_LEFT
+	_count.add_theme_font_size_override("font_size", ThemeProvider.size_step(16.0 * unit))
+	_body.add_theme_constant_override("separation", roundi((12.0 if story else 8.0) * unit))
+	(_body.get_parent() as VBoxContainer).add_theme_constant_override("separation", roundi((14.0 if story else 8.0) * unit))
+	var face := _card.get_theme_stylebox(&"panel")
+	face.content_margin_left = 20.0 * unit
+	face.content_margin_right = 20.0 * unit
+	face.content_margin_top = 12.0 * unit
+	face.content_margin_bottom = 12.0 * unit
+	for row: Node in _body.get_children():
+		if row is RichTextLabel:
+			(row as RichTextLabel).add_theme_font_size_override("normal_font_size", words)
+		else:
+			(row.get_child(0) as Control).custom_minimum_size = Vector2.ONE * roundf(26.0 * unit)
+			(row.get_child(1) as Label).add_theme_font_size_override("font_size", ThemeProvider.size_step(18.0 * unit))
+			(row as HBoxContainer).add_theme_constant_override("separation", roundi(10.0 * unit))
 
 
 ## Rings on the controls, names beside the rings, and the card where it covers neither them nor the rest of the HUD.
@@ -474,7 +487,7 @@ func _seat_plate() -> void:
 	var taken: Array[Rect2] = []
 	if hud != null:
 		var hand_node := hud.get_node_or_null("BottomRight/BtnInteract") as Control
-		if hand_node != null and hand_node.visible:
+		if hand_node != null and hand_node.is_visible_in_tree():
 			var hbox := hand_node.get_global_rect()
 			if hbox.has_area():
 				keys[&"hand"] = hbox
@@ -528,34 +541,38 @@ func _seat_plate() -> void:
 	_marks.queue_redraw()
 	if keys.has(&"prompt"):
 		own.append((keys[&"prompt"] as Rect2).grow(6.0))
-	# UI-04/UI-11: Strictly avoid ALL visible HUD rects and the right-side 72x72 Hand button.
+	# UI-04/UI-11: the card covers no control at all; where that is too much to ask, none of this page's own, and never the
+	# charge, the health, the bag or the hand, also while the hand is still faded out.
+	var vital: Array[Rect2] = []
+	for id: StringName in [&"battery", &"health", &"bag", &"hand"]:
+		if keys.has(id):
+			vital.append((keys[id] as Rect2).grow(8.0))
+	own.append_array(vital)
+	var inputs := [safe, unit, taken, own]
+	if inputs != _seated:
+		_seated = inputs
+		_seat = _find_seat(safe, unit, taken, own, vital)
+	_card.size = Vector2(_seat.size.x, 0.0)
+	_card.position = _seat.position
+
+
+## The first place that is free: at full size beside everything, then beside what this page is about, then with smaller words.
+func _find_seat(safe: Rect2, unit: float, taken: Array[Rect2], own: Array[Rect2], vital: Array[Rect2]) -> Rect2:
 	var want := safe.get_center() if not _trying() else Vector2(safe.get_center().x, safe.position.y + 8.0)
-	for width: float in [430.0, 380.0, 330.0, 290.0, 250.0, 220.0, 190.0, 168.0]:
-		var size_ := Vector2(minf(width * unit, safe.size.x), 0.0)
-		size_.y = _tall(size_.x, unit)
-		var at := free_place(size_, safe, taken, want)
-		if at.is_finite():
-			_card.size = Vector2(size_.x, 0.0)
-			_card.position = at
-			return
-	var guard_rects: Array[Rect2] = own.duplicate()
-	if keys.has(&"hand"):
-		guard_rects.append((keys[&"hand"] as Rect2).grow(8.0))
-	for width: float in [330.0, 270.0, 220.0, 180.0, 156.0]:
-		var size_ := Vector2(minf(width * unit, safe.size.x), 0.0)
-		size_.y = _tall(size_.x, unit)
-		var at := free_place(size_, safe, guard_rects, want)
-		if at.is_finite():
-			_card.size = Vector2(size_.x, 0.0)
-			_card.position = at
-			return
-	_card.size = Vector2(minf(240.0 * unit, safe.size.x), 0.0)
-	var cx := safe.position.x + 8.0
-	if keys.has(&"hand"):
-		var hr := keys[&"hand"] as Rect2
-		if cx + _card.size.x > hr.position.x - 8.0:
-			_card.size.x = maxf(140.0, hr.position.x - 8.0 - cx)
-	_card.position = Vector2(cx, safe.position.y + 8.0)
+	for words: float in _WORDS:
+		_dress(unit * words)
+		var least := _card.get_combined_minimum_size().x
+		var reserves: Array = [taken, own]
+		if words == _WORDS[-1]:
+			reserves.append(vital)
+		for reserved: Array[Rect2] in reserves:
+			for width: float in _WIDTHS:
+				var size_ := Vector2(clampf(width * unit, least, safe.size.x), 0.0)
+				size_.y = _tall(size_.x, unit * words)
+				var at := free_place(size_, safe, reserved, want)
+				if at.is_finite():
+					return Rect2(at, size_)
+	return Rect2(safe.position, Vector2(_WIDTHS[-1] * unit, 0.0))
 
 
 ## The height of the card at a width, before the container has laid its words out.
@@ -575,7 +592,14 @@ func _tall(width: float, unit: float) -> float:
 			var size_ := row.get_theme_font_size(&"normal_font_size")
 			out += font.get_multiline_string_size((row as RichTextLabel).get_parsed_text(), HORIZONTAL_ALIGNMENT_LEFT, width - face.get_minimum_size().x, size_).y
 		else:
-			out += row.get_combined_minimum_size().y
+			var icon := row.get_child(0) as Control
+			var label := row.get_child(1) as Label
+			var font := label.get_theme_font(&"font")
+			var size_ := label.get_theme_font_size(&"font_size")
+			var room := width - face.get_minimum_size().x - icon.custom_minimum_size.x - row.get_theme_constant(&"separation")
+			var high := font.get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, room, size_).y
+			high += (roundf(high / font.get_height(size_)) - 1.0) * label.get_theme_constant(&"line_spacing")
+			out += maxf(icon.custom_minimum_size.y, high)
 	return ceilf(out + 2.0 * unit)
 
 
@@ -628,19 +652,22 @@ static func free_place(size_: Vector2, safe: Rect2, taken: Array[Rect2], want: V
 	if room.x < 0.0 or room.y < 0.0:
 		return best
 	for ix in range(0, int(room.x) + 1, 6):
-		for iy in range(0, int(room.y) + 1, 6):
-			var box := Rect2(safe.position + Vector2(ix, iy), size_)
+		var down := 0.0
+		while down <= room.y:
+			var box := Rect2(safe.position + Vector2(ix, down), size_)
+			var next := down + 6.0
 			var far := box.get_center().distance_squared_to(want)
-			if far >= near:
-				continue
-			var clear := true
-			for other: Rect2 in taken:
-				if box.intersects(other):
-					clear = false
-					break
-			if clear:
-				near = far
-				best = box.position
+			if far < near:
+				var clear := true
+				for other: Rect2 in taken:
+					if box.intersects(other):
+						clear = false
+						next = maxf(next, other.end.y - safe.position.y)  # nothing fits before the end of what is in the way
+						break
+				if clear:
+					near = far
+					best = box.position
+			down = next
 	return best
 
 
@@ -710,8 +737,10 @@ func _on_interaction_succeeded(target: Node, _action: StringName) -> void:
 
 
 ## C50-UI-05: Keep real scanner state truthful (no synthetic prompt offer on empty target).
+## The HUD lights its hand first; the card makes way for it before the frame is drawn.
 func _on_reach_changed(_available: bool) -> void:
-	pass
+	if _showing and _trying():
+		_seat_plate.call_deferred()
 
 
 func _offer_hand() -> void:

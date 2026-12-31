@@ -20,6 +20,7 @@ const FRESH_RUN_M := 3.0
 const WAKE_SEC := 30.0
 const TRAIL_SEC := 60.0
 const PHONE_M := 18.0
+const BULB_ENERGY := 1.1
 
 const _BOARDS := preload("res://scripts/world/destructible_prop.gd")
 const _GLASS := preload("res://assets/shaders/garland_bulb.gdshader")
@@ -29,10 +30,13 @@ var beat := Beat.OFF
 var _phone: WiredPayphone
 var _clock := 0.0
 var _start := Vector3.ZERO
+## One glass for the whole string. The street frees the bulbs; this forgets them with it.
+var _glass: ShaderMaterial
 
 
 func _ready() -> void:
 	set_process(false)
+	EventBus.district_stage_changed.connect(_on_stage)
 	EventBus.game_started.connect(_arm)
 	EventBus.player_died.connect(_stop)
 	if GameManager.is_playing():
@@ -43,6 +47,12 @@ func _arm() -> void:
 	beat = Beat.WAIT
 	_clock = 0.0
 	set_process(true)
+
+
+## The string hangs on the mains: in a blackout it is glass and wire.
+func _on_stage(id: StringName, stage: int) -> void:
+	if id == HOME and _glass != null:
+		_glass.set_shader_parameter(&"energy", BULB_ENERGY if stage > DistrictData.Stage.DARK else 0.0)
 
 
 func _stop() -> void:
@@ -69,6 +79,9 @@ static func is_first_night() -> bool:
 func _process(delta: float) -> void:
 	var actor := GameManager.player as Node3D
 	if not GameManager.is_playing() or not is_instance_valid(actor) or not actor.is_inside_tree() or UIManager.is_boot_curtain_active():
+		return
+	# Nobody can walk or look while the story and the tour are read: the beats wait with the player.
+	if get_tree().has_group(&"onboarding_open") or get_tree().has_group(&"onboarding_tour"):
 		return
 	_clock += delta
 	if beat == Beat.WAIT:
@@ -176,6 +189,15 @@ func _hang_garland(parent: Node3D, from: Vector3, to: Vector3) -> void:
 	var holder := Node3D.new()
 	holder.name = "Garland"
 	parent.add_child(holder)
+	var glass := ShaderMaterial.new()
+	glass.shader = _GLASS
+	if bool(SettingsManager.get_setting("reduce_ui_motion", false)):
+		glass.set_shader_parameter(&"sway", 0.0)
+	_glass = glass
+	_on_stage(HOME, PowerGrid.get_stage(HOME))
+	holder.tree_exiting.connect(func() -> void:
+		if _glass == glass:
+			_glass = null)
 	var wire := SurfaceTool.new()
 	wire.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var wood := SurfaceTool.new()
@@ -233,13 +255,9 @@ func _string_bulbs(holder: Node3D, wire: SurfaceTool, a: Vector3, b: Vector3) ->
 		if i < count:
 			string.set_instance_transform(i - 1, Transform3D(Basis.IDENTITY, knot - middle + Vector3.DOWN * 0.07))
 		last = knot
-	var glass := ShaderMaterial.new()
-	glass.shader = _GLASS
-	if bool(SettingsManager.get_setting("reduce_ui_motion", false)):
-		glass.set_shader_parameter(&"sway", 0.0)
 	var span := MultiMeshInstance3D.new()
 	span.multimesh = string
-	span.material_override = glass
+	span.material_override = _glass
 	span.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	span.visibility_range_end = 70.0
 	span.add_to_group(EMAnomalyDirector.EMITTERS)

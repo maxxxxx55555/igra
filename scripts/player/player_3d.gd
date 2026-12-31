@@ -1546,9 +1546,12 @@ func _publish_flashlight_state(switch_pressed: bool = false) -> void:
 
 func toggle_flashlight() -> void:
 	if battery <= 0.0:
+		var was_on := flashlight_enabled
 		flashlight_enabled = false
 		_beam_ramp = 0.0
 		_apply_flashlight_visuals(false)
+		if was_on:
+			_publish_flashlight_state()
 		var now := Time.get_ticks_msec()
 		if gameplay_active and GameManager.is_playing() and now >= _next_empty_light_ms:
 			_next_empty_light_ms = now + 2400
@@ -1878,9 +1881,10 @@ class LockedSupply extends Node3D:
 	func interact_prompt() -> String:
 		return LocalizationManager.tf("NEED_ITEM", [LocalizationManager.t("ITEM_LOCKPICK")])
 
-	func interact(_actor: Node = null) -> void:
+	func interact(_actor: Node = null) -> bool:
 		if can_interact():
 			EventBus.inventory_notice.emit(interact_prompt())
+		return false
 
 	func pick() -> bool:
 		if not can_interact():

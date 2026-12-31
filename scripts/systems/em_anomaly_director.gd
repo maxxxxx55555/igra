@@ -7,7 +7,7 @@ extends Node
 ## in reach the strength is exactly 0, so a blacked-out street stays black.
 ##
 ## For the ash layer: draw while `ash_visible`, as thick as `anomaly_density` (0..1).
-## Lit scenery that should ripple joins the group EMITTERS and is hidden when it is off;
+## Lit scenery that should ripple joins the group EMITTERS and counts while it burns (`is_burning`);
 ## a place that disturbs the air by itself joins RIFTS.
 
 const REACH_M := 22.0
@@ -16,6 +16,7 @@ const WAVE_HZ := 1.3
 const DEPTH := 0.8
 const EMITTERS := &"em_lit"
 const RIFTS := &"em_rifts"
+const ASH := &"em_ash"
 const SCAN_SEC := 0.2
 const SURGE_SEC := 3.2
 
@@ -60,9 +61,27 @@ static func surge(at: Vector3) -> void:
 	_surge_left = SURGE_SEC
 
 
+## A bulb without current disturbs nothing: a lamp says so itself, a mesh by the energy of its glass.
+static func is_burning(lamp: Node3D) -> bool:
+	if not lamp.is_visible_in_tree():
+		return false
+	if lamp.has_method(&"is_powered"):
+		return lamp.call(&"is_powered")
+	var glass := (lamp as GeometryInstance3D).material_override if lamp is GeometryInstance3D else null
+	if glass is ShaderMaterial:
+		var energy: Variant = (glass as ShaderMaterial).get_shader_parameter(&"energy")
+		return energy != null and float(energy) > 0.0
+	return glass is BaseMaterial3D and (glass as BaseMaterial3D).emission_enabled and (glass as BaseMaterial3D).emission_energy_multiplier > 0.0
+
+
 func _ready() -> void:
 	add_to_group(&"em_anomaly")
 	EventBus.game_state_changed.connect(_on_state)
+	# The scan runs five times a second. A light that goes out takes the ash with it in the same frame.
+	EventBus.flashlight_state_changed.connect(_sync_ash.unbind(1))
+	EventBus.player_battery_changed.connect(_sync_ash.unbind(1))
+	EventBus.district_entered.connect(_sync_ash.unbind(1))
+	EventBus.district_stage_changed.connect(_on_stage)
 	_quiet()
 
 
@@ -78,6 +97,22 @@ func _notification(what: int) -> void:
 func _on_state(_state: int) -> void:
 	if not GameManager.is_playing():
 		_quiet()
+
+
+func _sync_ash() -> void:
+	var actor := GameManager.player as Node3D
+	var live := GameManager.is_playing() and is_instance_valid(actor) and actor.is_inside_tree()
+	var street := PowerGrid.get_stage(StringName(DistrictManager.current_district)) > DistrictData.Stage.DARK
+	ash_visible = live and (street or (bool(actor.get("flashlight_enabled")) and float(actor.get("battery")) > 0.0))
+	if not ash_visible:
+		get_tree().call_group(ASH, &"settle")
+
+
+func _on_stage(id: StringName, stage: int) -> void:
+	_sync_ash()
+	if stage <= DistrictData.Stage.DARK and String(id) == DistrictManager.current_district:
+		_target = 0.0
+		_write(Vector4.ZERO)
 
 
 func _quiet() -> void:
@@ -121,8 +156,7 @@ func _scan() -> void:
 	var field := maxf(clampf(1.0 - gap / REACH_M, 0.0, 1.0), clampf(1.0 - _nearest(RIFTS, here).distance_to(here) / REACH_M, 0.0, 1.0))
 	field = maxf(field, _surge_left / SURGE_SEC)
 	anomaly_density = clampf(field * MetaLoop.mult("anomaly"), 0.0, 1.0)
-	var torch := bool(actor.get("flashlight_enabled")) and float(actor.get("battery")) > 0.0
-	ash_visible = torch or PowerGrid.get_stage(StringName(DistrictManager.current_district)) > DistrictData.Stage.DARK
+	_sync_ash()
 
 	var at := _surge_at if _surge_left > 0.0 else threat
 	_emitter = _lit_near(at, here)
@@ -154,7 +188,7 @@ func _lit_near(at: Vector3, here: Vector3) -> Vector3:
 		return best
 	var least := INF
 	for lamp: Node3D in get_tree().get_nodes_in_group(&"streetlights") + get_tree().get_nodes_in_group(EMITTERS):
-		if not lamp.is_visible_in_tree() or (lamp.has_method(&"is_powered") and not lamp.call(&"is_powered")):
+		if not is_burning(lamp):
 			continue
 		var spot := lamp.global_position
 		var gap := spot.distance_squared_to(here)

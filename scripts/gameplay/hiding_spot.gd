@@ -419,11 +419,11 @@ func can_interact() -> bool:
 		return false
 	return _occupant == actor if _occupied else actor.get("_in_hiding") != true
 
-func interact(player: Node) -> void:
+func interact(player: Node) -> bool:
 	if not can_interact() or player != GameManager.player or not player.has_method("toggle_hiding"):
-		return
+		return false
 	if _last_interaction == Engine.get_process_frames():
-		return
+		return false
 	_last_interaction = Engine.get_process_frames()
 	if _occupied:
 		_exit_at = _step_out(_occupant)
@@ -432,8 +432,10 @@ func interact(player: Node) -> void:
 		if not _exit_at.is_finite():
 			_exit_blocked = true
 			_Guard.pulse(_occupant)
-			return
+			return false
+	var was_hiding := bool(player.get("_in_hiding"))
 	player.call("toggle_hiding", self)
+	return bool(player.get("_in_hiding")) != was_hiding
 
 func _on_district(id: StringName) -> void:
 	if id != _home:

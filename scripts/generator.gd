@@ -70,20 +70,21 @@ func interact_prompt() -> String:
 		return LocalizationManager.t("ACTION_STOP_GENERATOR")
 	return LocalizationManager.t("ACTION_START_GENERATOR")
 
-func interact(_player: Node = null) -> void:
+func interact(_player: Node = null) -> bool:
 	if is_active:
 		_deactivate()
-		return
+		return true
 	if fuel_level > 0.0:
 		_activate()
-		return
+		return true
 	var inv := get_node_or_null("/root/InventoryManager")
 	if inv == null or not inv.has(FUEL_ITEM, 1):
 		EventBus.inventory_notice.emit(LocalizationManager.tf("NEED_ITEM", [_item_name(FUEL_ITEM)]))
-		return
+		return false
 	inv.remove(FUEL_ITEM, 1)
 	fuel_level = 1.0
 	_activate()
+	return true
 
 func refuel(amount: float) -> void:
 	fuel_level = minf(fuel_level + amount, 1.0)

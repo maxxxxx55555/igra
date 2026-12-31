@@ -27,12 +27,12 @@ func can_interact() -> bool:
 			return bool(flow.call("is_gate_unlocked"))
 	return false
 
-func interact(player: Node = null) -> void:
+func interact(player: Node = null) -> bool:
 	if not can_interact() or not GameManager.is_playing() or get_tree().paused or not is_instance_valid(player):
-		return
+		return false
 	var scan := player.get_node_or_null("Interactor") as Interactor
 	if scan == null or not scan.can_reach(self):
-		return
+		return false
 	var flow := Wave2Flow
 	var ok: bool = false
 	match kind:
@@ -48,6 +48,7 @@ func interact(player: Node = null) -> void:
 			GameManager.checkpoint_run()
 		if kind == &"relay":
 			queue_free()
+	return ok
 
 func interact_prompt() -> String:
 	var i18n := get_node_or_null("/root/I18nSync")

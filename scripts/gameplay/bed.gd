@@ -55,21 +55,22 @@ func can_interact() -> bool:
 		_cancel_sleep()
 	return not _sleeping and not busy and _Guard.live(self, GameManager.player)
 
-func interact(player: Node) -> void:
+func interact(player: Node) -> bool:
 	if not can_interact() or player != GameManager.player or not player.has_method("heal"):
-		return
+		return false
 	_sleeping = true
 	FadeTransition.fade_to(_restore.bind(player.get_instance_id(), DistrictManager.current_district))
 	var raw_tween: Variant = FadeTransition.get("_tween")
 	_fade = raw_tween as Tween if raw_tween is Tween else null
 	if not _fade_busy():
 		_cancel_sleep()
-		return
+		return false
 	if _fade != null:
 		_fade.finished.connect(_cancel_sleep, CONNECT_ONE_SHOT)
 	EventBus.district_entered.connect(_on_district_entered)
 	EventBus.game_state_changed.connect(_on_state_changed)
 	_Guard.pulse(player)
+	return true
 
 func _restore(actor_id: int, district: String) -> void:
 	var actor := GameManager.player

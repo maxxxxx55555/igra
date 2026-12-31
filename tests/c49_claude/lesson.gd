@@ -2,6 +2,7 @@ extends Node
 ## The lesson of a fresh profile, as a player gets it: no way round it, every ring on its control with nothing covered, and a street that
 ## goes live only after the torch, the strike and the hand were really used. Needs a window; pictures go to TLS_C49_OUT when it is set.
 const ONBOARDING := preload("res://scripts/ui/onboarding_overlay.gd")
+const BREAKER := preload("res://scripts/world/power_switch.gd")
 
 var _out := OS.get_environment("TLS_C49_OUT").replace("\\", "/")
 var _checks := 0
@@ -118,35 +119,25 @@ func _run() -> void:
 		return
 	_ok((lesson.get("_done") as Dictionary).is_empty(), "nothing counts by itself: %s" % [(lesson.get("_done") as Dictionary).keys()])
 	var hud := _page().get_node("HUD")
-	if touch:
-		for step: Array in [["BottomRight/BtnFlash", &"torch"], ["BottomRight/BtnAttack", &"attack"], ["PromptKey", &"hand"]]:
-			var key := hud.find_child((step[0] as String).get_file(), true, false) as Control
-			_ok(key != null and key.is_visible_in_tree(), "%s is on the screen" % step[0])
+	for step: Array in [["BottomRight/BtnFlash", &"torch"], ["BottomRight/BtnAttack", &"attack"]]:
+		if touch:
+			var key := hud.get_node(step[0] as String) as Control
+			_ok(key.is_visible_in_tree(), "%s is on the screen" % step[0])
 			await _press(key)
-			if not is_inside_tree():
-				return
-			await get_tree().create_timer(0.5).timeout
-			if not is_inside_tree():
-				return
-			_ok((lesson.get("_done") as Dictionary).has(step[1]), "a finger on %s counts" % step[0])
-			if _out != "":
-				await RenderingServer.frame_post_draw
-				if not is_inside_tree():
-					return
-				get_window().get_texture().get_image().save_jpg(_out.path_join("lesson7_done_%s.jpg" % step[1]), 0.86)
-	else:
-		_key(KEY_F)
-		await get_tree().create_timer(0.4).timeout
+		elif step[1] == &"torch":
+			_key(KEY_F)
+		else:
+			InputService.request_attack()
 		if not is_inside_tree():
 			return
-		InputService.request_attack()
-		await get_tree().create_timer(0.4).timeout
+		await get_tree().create_timer(0.5).timeout
 		if not is_inside_tree():
 			return
-		# C50-UI-05: raw E on empty street must NOT credit hand; emit real Interactor.interaction_succeeded for test verification.
-		var ir := player.get_node_or_null(^"Interactor")
-		if ir != null and ir.has_signal(&"interaction_succeeded"):
-			ir.emit_signal(&"interaction_succeeded", player, &"interact")
+		_ok((lesson.get("_done") as Dictionary).has(step[1]), "%s counts" % step[1])
+		await _shoot("lesson7_done_%s" % step[1])
+		if not is_inside_tree():
+			return
+	await _practise_hand(lesson, hud, player, touch)
 	if not is_inside_tree():
 		return
 	await get_tree().create_timer(2.2).timeout
@@ -157,22 +148,119 @@ func _run() -> void:
 	_ok(get_tree().get_nodes_in_group(&"enemies").all(func(n: Node) -> bool: return not (lesson.get("_held") as Dictionary).has(n)), "the creatures are let go")
 	_ok("flashlight" in TutorialSystem._completed_steps and "attack" in TutorialSystem._completed_steps, "the guide does not teach it twice")
 
-	# the prompt and the round hand do the same thing at once
-	if touch:
-		for path: String in ["PromptKey", "BtnInteract"]:
-			EventBus.interact_prompt_changed.emit(LocalizationManager.t("PROMPT_PICKUP_RELAY"))
-			EventBus.player_interact_available.emit(true)
-			await get_tree().create_timer(0.4).timeout
-			if not is_inside_tree():
-				return
-			var before := _hands
-			var key := hud.find_child(path, true, false) as Control
-			_ok(key.size.y >= 56.0, "%s is %.0f high" % [path, key.size.y])
-			await _press(key)
-			if not is_inside_tree():
-				return
-			_ok(_hands == before + 1, "%s interacts once (%d)" % [path, _hands - before])
+	# the street is live: the same hand takes the next relay, once
+	var part := await _stand_by(player, _targets(&"relay"))
+	if not is_inside_tree():
+		return
+	_ok(part != null, "a second relay is in reach")
+	var before := _hands
+	await _use_hand(hud, touch)
+	if not is_inside_tree():
+		return
+	_ok(_hands == before + 1, "one press is one request (%d)" % (_hands - before))
+	_ok(Wave2Flow.parts_collected() == 2, "the second relay is taken (%d)" % Wave2Flow.parts_collected())
 	_end()
+
+
+## The hand counts only for what a player really does: not on empty ground, not at a breaker without its relay, but with the
+## first relay of the street. Nothing here speaks for the scanner.
+func _practise_hand(lesson: CanvasLayer, hud: Node, player: Node3D, touch: bool) -> void:
+	var done := lesson.get("_done") as Dictionary
+	var scan := player.get_node(^"Interactor") as Interactor
+	var home := player.global_transform
+	_ok(scan.get("_target") == null, "nothing is in reach at the arrival")
+	await _use_hand(hud, touch)
+	if not is_inside_tree():
+		return
+	_ok(not done.has(&"hand"), "a hand on empty ground does not count")
+
+	var notices: Array[String] = []
+	var note := func(text: String) -> void: notices.append(text)
+	EventBus.inventory_notice.connect(note)
+	var breaker := await _stand_by(player, _targets(&"breaker"))
+	if not is_inside_tree():
+		return
+	_ok(breaker != null, "a breaker of the street is in reach")
+	await _use_hand(hud, touch)
+	if not is_inside_tree():
+		return
+	EventBus.inventory_notice.disconnect(note)
+	_ok(notices.size() == 1, "the breaker asks for its relay (%s)" % [notices])
+	_ok(not done.has(&"hand") and PowerGrid.get_stage(&"suburbs") == 0, "a breaker without its relay does not count")
+
+	player.global_transform = home
+	await get_tree().create_timer(0.4).timeout
+	if not is_inside_tree():
+		return
+	var relay := await _stand_by(player, _targets(&"relay"))
+	if not is_inside_tree():
+		return
+	_ok(relay != null, "a relay of the street is in reach")
+	if touch:
+		for size_: Vector2i in [Vector2i(800, 360), Vector2i(720, 405), Vector2i(1600, 720)]:
+			get_window().size = size_
+			LocalizationManager.set_language("ru", false)
+			await _frames(4)
+			if not is_inside_tree():
+				return
+			var hand := hud.get_node("BottomRight/BtnInteract") as Control
+			_ok(hand.is_visible_in_tree() and hand.self_modulate.a > 0.9 and hand.mouse_filter == Control.MOUSE_FILTER_STOP, "%s: the hand is live beside a relay" % size_)
+			_measure_vitals((lesson.get("_card") as Control).get_global_rect(), "%s ru, relay in reach" % size_, touch)
+			await _shoot("lesson7_hand_%dx%d_ru" % [size_.x, size_.y])
+			if not is_inside_tree():
+				return
+	await _use_hand(hud, touch)
+	if not is_inside_tree():
+		return
+	_ok(Wave2Flow.parts_collected() == 1 and not is_instance_valid(relay), "the relay is taken (%d)" % Wave2Flow.parts_collected())
+	_ok(done.has(&"hand"), "the hand that took a relay counts")
+	await _shoot("lesson7_done_hand")
+
+
+func _targets(kind: StringName) -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	for node in get_tree().get_nodes_in_group(&"interactable"):
+		if (kind == &"relay" and node is Wave2Interactable and node.get("kind") == &"relay") or (kind == &"breaker" and node.get_script() == BREAKER):
+			out.append(node as Node3D)
+	return out
+
+
+## Sets the player down beside the first of `nodes` the scanner itself takes for its target.
+func _stand_by(player: Node3D, nodes: Array[Node3D]) -> Node3D:
+	var scan := player.get_node(^"Interactor") as Interactor
+	for node in nodes:
+		for step in 16:
+			var at := node.global_position + Vector3.BACK.rotated(Vector3.UP, step * TAU / 8.0) * (1.3 if step < 8 else 1.8)
+			var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.2, at + Vector3.DOWN * 2.0, 1)
+			var hit := player.get_world_3d().direct_space_state.intersect_ray(ray)
+			if hit.is_empty() or (hit["position"] as Vector3).y > 0.4:
+				continue
+			player.global_position = (hit["position"] as Vector3) + Vector3.UP * 0.05
+			player.look_at(Vector3(node.global_position.x, player.global_position.y, node.global_position.z))
+			await get_tree().create_timer(0.35).timeout
+			if not is_inside_tree():
+				return null
+			if scan.get("_target") == node:
+				return node
+	return null
+
+
+## What a player presses: E on a desk, the round hand on glass.
+func _use_hand(hud: Node, touch: bool) -> void:
+	if touch:
+		await _press(hud.get_node("BottomRight/BtnInteract") as Control)
+	else:
+		_key(KEY_E)
+	if is_inside_tree():
+		await get_tree().create_timer(0.5).timeout
+
+
+func _shoot(picture: String) -> void:
+	if _out == "" or DisplayServer.get_name() == "headless":
+		return
+	await RenderingServer.frame_post_draw
+	if is_inside_tree():
+		get_window().get_texture().get_image().save_jpg(_out.path_join(picture + ".jpg"), 0.86)
 
 
 func _measure(lesson: CanvasLayer, page: int, where: String, touch: bool) -> void:
@@ -185,6 +273,7 @@ func _measure(lesson: CanvasLayer, page: int, where: String, touch: bool) -> voi
 	if page == 0:
 		_ok(card.get_center().distance_to(view.get_center()) < 9.0, "%s: the story stands in the middle" % where)
 		return
+	_measure_vitals(card, where, touch)
 	var marks := lesson.get("_marks") as Control
 	var rings: Array = marks.get("rings")
 	var plates := marks.get_children().filter(func(n: Node) -> bool: return (n as Control).visible)
@@ -206,6 +295,23 @@ func _measure(lesson: CanvasLayer, page: int, where: String, touch: bool) -> voi
 				continue  # the name of the look area stands inside it
 			var shared := (boxes[i][1] as Rect2).intersection(boxes[j][1])
 			_ok(shared.get_area() < 1.0, "%s: %s over %s by %s" % [where, boxes[i][0], boxes[j][0], shared.size])
+
+
+## The charge, the health, the bag and the hand: whatever the size of the screen, the card stands beside them, also while the
+## hand is still faded out.
+func _measure_vitals(card: Rect2, where: String, touch: bool) -> void:
+	var hud := get_tree().root.get_node_or_null("Main3D/HUD")
+	var seen := 0
+	for path: String in ["TopLeft/Bat", "TopLeft/HP", "BottomRight/BtnInventory", "BottomRight/BtnInteract"]:
+		var item := hud.get_node_or_null(path) as Control if hud != null else null
+		if item == null or not item.is_visible_in_tree():
+			continue
+		var plate := item.get_node_or_null(^"Plate") as Control
+		var box := item.get_global_rect() if plate == null else plate.get_global_transform() * Rect2(Vector2.ZERO, plate.size)
+		var shared := card.intersection(box)
+		seen += 1
+		_ok(shared.get_area() <= 0.0, "%s: the card %s over %s %s by %.0f px2" % [where, card, path, box, shared.get_area()])
+	_ok(seen >= (3 if touch else 1), "%s: only %d of the status rows and keys are there" % [where, seen])
 
 
 func _key(code: Key) -> void:

@@ -60,6 +60,7 @@ const PLANS := {4: "portable_workbench", 10: "enhanced_battery", 18: "battery_l2
 const TINT_AT: Array[int] = [0, 3, 8, 15]
 const TINTS: Array[Color] = [Color.WHITE, Color(1.0, 0.84, 0.62), Color(0.78, 1.0, 0.82), Color(0.74, 0.86, 1.0)]
 
+const SEC_MAX := 86400.0
 const _STORE := preload("res://scripts/core/save_system.gd")
 
 var _relics: Array[String] = []
@@ -72,6 +73,10 @@ var _best: Dictionary = {}
 var _run_id := ""
 var _run: Dictionary = {}
 var _dirty := false
+## The product of the contract and the belt per knob, worked out once for the pair and read-only: the street asks every frame.
+var _mods := {&"": 1.0}
+var _mods_contract := ""
+var _mods_belt: Array[String] = []
 
 
 func _ready() -> void:
@@ -87,29 +92,48 @@ func _ready() -> void:
 
 
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_EXIT_TREE]:
+	if what in [NOTIFICATION_PAUSED, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_EXIT_TREE]:
 		_flush()
 
 
 func _process(delta: float) -> void:
 	if GameManager.is_playing():
 		var entry := _entry(_here())
-		entry.sec = minf(float(entry.sec) + delta, 86400.0)
+		if float(entry.sec) < SEC_MAX:
+			entry.sec = minf(float(entry.sec) + delta, SEC_MAX)
+			_dirty = true  # written with the next checkpoint, pause or exit
 
 
 # ---- what other systems read
 
 func mult(knob: String) -> float:
-	var value := float(CONTRACTS.get(contract(), {}).get(knob, 1.0))
+	var paper := contract()
+	if paper != _mods_contract or _mods_belt != _belt:
+		_work_out(paper)
+	return _mods.get(knob, 1.0)
+
+
+func _work_out(paper: String) -> void:
+	_mods_contract = paper
+	_mods_belt.assign(_belt)
+	var parts: Array[Dictionary] = []
+	if CONTRACTS.has(paper):
+		parts.append(CONTRACTS[paper])
 	var kits := {}
 	for id in _belt:
 		var relic: Dictionary = RELICS[id]
-		value *= float(relic.get(knob, 1.0))
+		parts.append(relic)
 		kits[relic.kit] = int(kits.get(relic.kit, 0)) + 1
 	for kit: String in kits:
 		if kits[kit] == SLOTS:
-			value *= float(KITS[kit].get(knob, 1.0))
-	return value
+			parts.append(KITS[kit])
+	var mods := {}
+	for part in parts:
+		for knob: String in part:
+			if part[knob] is float or part[knob] is int:
+				mods[knob] = float(mods.get(knob, 1.0)) * float(part[knob])
+	mods.make_read_only()
+	_mods = mods
 
 
 func worn(id: String) -> bool:
@@ -132,7 +156,8 @@ func contract() -> String:
 func contract_of(district: String) -> String:
 	if _run_id != SaveSystem.get_run_id() or PowerGrid.get_stage(StringName(district)) >= DistrictData.Stage.FULL:
 		return ""
-	return String(_run.get(district, {}).get("contract", ""))
+	var entry: Variant = _run.get(district)
+	return String(entry.contract) if entry is Dictionary else ""
 
 
 func can_sign(district: String) -> bool:
@@ -264,6 +289,7 @@ func _on_enemy_died(_at: Vector3) -> void:
 func _on_detected(_id: StringName) -> void:
 	var entry := _entry(_here())
 	entry.seen = mini(int(entry.seen) + 1, 9999)
+	_dirty = true
 
 
 func _on_died() -> void:
@@ -343,8 +369,7 @@ func _commit() -> void:
 func _flush() -> void:
 	if not _dirty:
 		return
-	_dirty = false
-	_STORE.write_signed(PATH, to_dict())
+	_dirty = not _STORE.write_signed(PATH, to_dict())  # a full or locked disk: the next checkpoint tries again
 
 
 func to_dict() -> Dictionary:

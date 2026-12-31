@@ -66,14 +66,16 @@ func can_interact() -> bool:
 func interact_prompt() -> String:
 	return LocalizationManager.t("CABLE_PUZZLE") if can_interact() else ""
 
-func interact(player: Node = null) -> void:
+func interact(player: Node = null) -> bool:
 	if not can_interact() or (player != null and player != GameManager.player):
-		return
+		return false
 	_interacting = true
-	if PuzzleSystem.start_puzzle(PUZZLE_ID):
+	var opened := PuzzleSystem.start_puzzle(PUZZLE_ID)
+	if opened:
 		_Guard.pulse(GameManager.player)
 		AudioManager.play_sound_3d(_OPEN_SFX, global_position, -10.0, &"Environment")
 	call_deferred("_release_interaction")
+	return opened
 
 func _release_interaction() -> void:
 	_interacting = false

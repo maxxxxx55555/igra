@@ -1,7 +1,8 @@
 extends Node3D
 class_name D11PeriodProps
 ## Cycle 55 Block 3 — Lifelike 3-Layer 1980s World Density Across ALL 11 Districts (D1-D11).
-## Strictly corridor-safe (>= 1.4 m pedestrian walkways clear, 60/60 curbs untouched, 0 collision bloat on micro-clutter).
+## Strictly corridor-safe (>= 1.4 m pedestrian walkways clear, 60/60 curbs untouched). Everything of Layer 2 is solid,
+## Layer 3 never is.
 ## Batches repeated furniture & decals into MultiMeshInstance3D to preserve draw_calls <= 135 & FPS >= 60.
 ##
 ## Layer 2 (Mid-scale 1980s street furniture): Soviet blue metal mailboxes (ПОЧТА), wooden notice boards
@@ -15,10 +16,25 @@ const _DEC_MUD := preload("res://assets/textures/pbr/photo_decal_mud_threshold.w
 const _DEC_LEAVES := preload("res://assets/textures/pbr/photo_decal_wet_leaves.webp")
 const _DEC_WICK := preload("res://assets/textures/pbr/photo_decal_wall_wick.webp")
 const _DEC_POSTER := preload("res://assets/textures/pbr/photo_decal_poster_1980s.webp")
+const _Solids := preload("res://scripts/world/physics_props.gd")
+# What a player meets of each piece, in the metres of its own mesh.
+const MAILBOX := AABB(Vector3(-0.23, 0.0, -0.17), Vector3(0.46, 1.53, 0.36))
+const BOARD := AABB(Vector3(-0.83, 0.0, -0.16), Vector3(1.66, 2.12, 0.44))
+const PLANTER := AABB(Vector3(-0.39, 0.0, -0.39), Vector3(0.78, 1.40, 0.78))
+const BIN := AABB(Vector3(-0.21, 0.0, -0.21), Vector3(0.42, 0.66, 0.42))
+const PUMP := AABB(Vector3(-0.39, 0.0, -0.27), Vector3(0.78, 1.61, 0.54))
+const BENCH := AABB(Vector3(-0.70, 0.0, -0.18), Vector3(1.40, 0.47, 0.36))
+const VALVE := AABB(Vector3(-0.28, 0.0, -0.28), Vector3(0.56, 1.09, 0.56))
+const DOOR_GAP_M := 2.2
+
+var _ground: Variant
+var _clear: Array[Vector2] = []
 
 
 func build(district_id: StringName, ground: Variant, sb: Node, clear: Array[Vector2], shadows: MultiMeshInstance3D) -> void:
 	name = "D11PeriodProps"
+	_ground = ground
+	_clear = clear
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("c55_period_props_" + String(district_id))
 	var roads: Array[Rect2] = sb.road_footprints() if sb.has_method(&"road_footprints") else []
@@ -40,13 +56,13 @@ func build(district_id: StringName, ground: Variant, sb: Node, clear: Array[Vect
 		if ph != null and ph.home_district == district_id:
 			var door_front := ph.global_position + ph.global_basis.z * 0.95
 			door_front.y = ground.height(door_front) + 0.015
-			mud_xforms.append(Transform3D(Basis(Vector3.UP, ph.rotation.y).scaled(Vector3(1.85, 1.0, 1.45)), door_front))
+			mud_xforms.append(_lay(ph.rotation.y, Vector3(1.85, 1.0, 1.45), door_front))
 			# Put a weathered Soviet mailbox near civic payphones!
-			var mb_at := ph.global_position + ph.global_basis.x * 1.65
-			if not _on_road(mb_at, roads, walk_pad) and not _blocked(mb_at, clear, 1.4):
-				mb_at.y = ground.height(mb_at)
-				mailbox_xforms.append(Transform3D(Basis(Vector3.UP, ph.rotation.y), mb_at))
-				stamp_pts.append(mb_at)
+			for side: float in [1.0, -1.0]:
+				var mb_at := ph.global_position + ph.global_basis.x * side * (DOOR_GAP_M + 0.35)
+				if not _on_road(mb_at, roads, walk_pad) and _seat(MAILBOX, ph.rotation.y, mb_at, mailbox_xforms):
+					stamp_pts.append(mailbox_xforms.back().origin)
+					break
 
 	var fri := parent_dd.get_node_or_null("FirstRouteIdentity") as Node3D
 	if fri != null:
@@ -54,19 +70,19 @@ func build(district_id: StringName, ground: Variant, sb: Node, clear: Array[Vect
 		var fpos := fri.position
 		var entry_mud := fpos + fwd * 2.55
 		entry_mud.y = ground.height(entry_mud) + 0.015
-		mud_xforms.append(Transform3D(Basis(Vector3.UP, fri.rotation.y).scaled(Vector3(2.8, 1.0, 1.9)), entry_mud))
+		mud_xforms.append(_lay(fri.rotation.y, Vector3(2.8, 1.0, 1.9), entry_mud))
 		# Wall-base damp capillary wick stains along FirstRouteIdentity front base.
 		var wick_pos := fpos + fwd * 0.92 + Vector3.UP * 0.65
-		wick_xforms.append(Transform3D(Basis(Vector3.UP, fri.rotation.y).scaled(Vector3(6.8, 1.35, 1.0)), wick_pos))
+		wick_xforms.append(_lay(fri.rotation.y, Vector3(6.8, 1.35, 1.0), wick_pos))
 		# Period wooden notice board beside civic entrance.
 		if district_id in [&"school", &"hospital", &"police", &"warehouses", &"industrial", &"suburbs", &"residential", &"park"]:
-			var bd_at := fpos + fri.global_basis.x * 4.5 + fwd * 1.5
-			if not _on_road(bd_at, roads, walk_pad):
-				bd_at.y = ground.height(bd_at)
-				board_xforms.append(Transform3D(Basis(Vector3.UP, fri.rotation.y - 0.15), bd_at))
-				stamp_pts.append(bd_at)
+			for side: float in [1.0, -1.0]:
+				var bd_at := fpos + fri.global_basis.x * side * 4.5 + fwd * 1.5
+				if not _on_road(bd_at, roads, walk_pad) and _seat(BOARD, fri.rotation.y - 0.15 * side, bd_at, board_xforms, true):
+					stamp_pts.append(board_xforms.back().origin)
+					break
 		# District-specific hero analog prop cluster directly framing FirstRouteIdentity.
-		_build_district_accent(district_id, fri, ground)
+		_build_district_accent(district_id, fri)
 
 	# 2. Layer 2 non-symmetrical period street furniture clusters placed strictly outside road+sidewalk!
 	for road: Dictionary in sb.roads:
@@ -86,7 +102,7 @@ func build(district_id: StringName, ground: Variant, sb: Node, clear: Array[Vect
 				var lpos := base_p + across * side * (float(sb.road_width) * 0.5 + 0.35)
 				lpos.y = ground.height(lpos) + 0.014
 				var ls := rng.randf_range(1.15, 2.25)
-				leaf_xforms.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(ls, 1.0, ls * 0.85)), lpos))
+				leaf_xforms.append(_lay(rng.randf() * TAU, Vector3(ls, 1.0, ls * 0.85), lpos))
 
 			# Mid-scale yard furniture strictly past sidewalk reserve (+1.35 m clearance!).
 			var yard_at := base_p + across * side * (float(sb.road_width) * 0.5 + float(sb.sidewalk_width) + 1.45)
@@ -94,34 +110,36 @@ func build(district_id: StringName, ground: Variant, sb: Node, clear: Array[Vect
 				continue
 			if get_parent().get_parent().is_room_reserved(yard_at):
 				continue
-			yard_at.y = ground.height(yard_at)
 			var yaw := (0.0 if horiz else PI * 0.5) + (0.0 if side > 0.0 else PI)
 			var roll := rng.randf()
+			var kind: Array[Transform3D] = []
+			var shell := AABB()
 			if roll < 0.22 and district_id in [&"suburbs", &"residential", &"park", &"school", &"hospital", &"police"] and planter_xforms.size() < 12:
-				planter_xforms.append(Transform3D(Basis(Vector3.UP, yaw), yard_at))
-				stamp_pts.append(yard_at)
+				kind = planter_xforms
+				shell = PLANTER
 			elif roll < 0.44 and bin_xforms.size() < 14:
-				bin_xforms.append(Transform3D(Basis(Vector3.UP, yaw + 0.12), yard_at))
-				stamp_pts.append(yard_at)
+				kind = bin_xforms
+				shell = BIN
+				yaw += 0.12
 			elif roll < 0.58 and mailbox_xforms.size() < 6 and district_id in [&"suburbs", &"residential", &"school", &"hospital", &"police"]:
-				mailbox_xforms.append(Transform3D(Basis(Vector3.UP, yaw), yard_at))
-				stamp_pts.append(yard_at)
+				kind = mailbox_xforms
+				shell = MAILBOX
 			elif roll < 0.68 and board_xforms.size() < 5:
-				var shift := yard_at + along * 0.6
-				if not _on_road(shift, roads, walk_pad + 0.35):
-					shift.y = ground.height(shift)
-					board_xforms.append(Transform3D(Basis(Vector3.UP, yaw), shift))
-					stamp_pts.append(shift)
+				kind = board_xforms
+				shell = BOARD
+				yard_at += along * 0.6
+			if shell.has_volume() and not _on_road(yard_at, roads, walk_pad + 0.35) and _seat(shell, yaw, yard_at, kind):
+				stamp_pts.append(kind.back().origin)
 
-	# 3. Emit 1 MultiMesh draw per furniture / decal family (huge density at < 8 draw calls!).
+	# 3. Emit one MultiMesh per furniture / decal family and tile of the ground.
 	if not mailbox_xforms.is_empty():
-		_add_mm("PeriodMailboxesMM", _mesh_mailbox(), null, mailbox_xforms, 58.0)
+		_add_mm("PeriodMailboxesMM", _mesh_mailbox(), mailbox_xforms, MAILBOX, 58.0)
 	if not board_xforms.is_empty():
-		_add_mm("PeriodNoticeBoardsMM", _mesh_notice_board(), null, board_xforms, 58.0)
+		_add_mm("PeriodNoticeBoardsMM", _mesh_notice_board(), board_xforms, BOARD, 58.0)
 	if not planter_xforms.is_empty():
-		_add_mm("PeriodPlantersMM", _mesh_planter(), null, planter_xforms, 56.0)
+		_add_mm("PeriodPlantersMM", _mesh_planter(), planter_xforms, PLANTER, 56.0)
 	if not bin_xforms.is_empty():
-		_add_mm("PeriodSlattedBinsMM", _mesh_slatted_bin(), null, bin_xforms, 52.0)
+		_add_mm("PeriodSlattedBinsMM", _mesh_slatted_bin(), bin_xforms, BIN, 52.0)
 	if not leaf_xforms.is_empty():
 		_add_decal_mm("CurbWetLeavesMM", _DEC_LEAVES, leaf_xforms, 0.90, 48.0)
 	if not mud_xforms.is_empty():
@@ -140,7 +158,42 @@ func build(district_id: StringName, ground: Variant, sb: Node, clear: Array[Vect
 		add_child(rift)
 
 
-func _build_district_accent(district_id: StringName, fri: Node3D, ground: Variant) -> void:
+## One decal: Basis.scaled() would shear a turned one.
+static func _lay(yaw: float, size: Vector3, at: Vector3) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(size), at)
+
+
+## Sets a piece down if the whole of it, as it is turned, stands off the walk and clear of every door, payphone, kit and body.
+## [param by_landmark]: the lot of the landmark is claimed as a whole, so only its real bodies count there.
+func _seat(shell: AABB, yaw: float, at: Vector3, into: Array[Transform3D], by_landmark := false) -> bool:
+	at.y = _ground.height(at)
+	var pose := Transform3D(Basis(Vector3.UP, yaw), at)
+	var box := pose * shell
+	var area := Rect2(box.position.x, box.position.z, box.size.x, box.size.z)
+	if by_landmark:
+		if _ground.on_road(area, _Solids.Ground.WALK_OPEN_M):
+			return false
+	elif not _ground._fits(area, Vector2(at.x, at.z), _clear, _Solids.Ground.Site.DETAIL):
+		return false
+	var doors := _clear.duplicate()
+	for phone: Node3D in get_tree().get_nodes_in_group(&"payphones"):
+		doors.append(Vector2(phone.global_position.x, phone.global_position.z))
+	for door: Vector2 in doors:
+		var local := pose.affine_inverse() * Vector3(door.x, at.y, door.y)
+		if local.distance_to(local.clamp(shell.position, shell.end)) < DOOR_GAP_M:
+			return false
+	for corner: Vector3 in [Vector3.ZERO, Vector3.RIGHT, Vector3.BACK, Vector3(1.0, 0.0, 1.0)]:
+		if get_parent().get_parent().is_room_reserved(pose * (shell.position + shell.size * corner)):
+			return false
+	var centre := pose * shell.get_center() + Vector3.UP * 0.1
+	if get_parent()._is_solid(centre, shell.size + Vector3(0.3, -0.2, 0.3), pose.basis):
+		return false
+	_ground.protect(box)
+	into.append(pose)
+	return true
+
+
+func _build_district_accent(district_id: StringName, fri: Node3D) -> void:
 	var red_m := _pbr_mat("photo_red_enamel_metal", Color(0.42, 0.16, 0.15), 0.72, 0.18)
 	var iron_m := _pbr_mat("photo_cast_iron", Color(0.48, 0.48, 0.50), 0.72, 0.35)
 	var wood_m := _pbr_mat("photo_wood_slats", Color(0.44, 0.36, 0.29), 0.94)
@@ -162,11 +215,9 @@ func _build_district_accent(district_id: StringName, fri: Node3D, ground: Varian
 		&"gas_station":
 			# 1980s mechanical dial fuel pump pedestals (analog USSR style, 0 digital LED!).
 			for px: float in [-2.6, 2.6]:
-				var pump := Node3D.new()
-				pump.position = fri.position + fri.global_basis.x * px + fri.global_basis.z * 3.0
-				pump.position.y = ground.height(pump.position)
-				pump.rotation.y = fri.rotation.y
-				add_child(pump)
+				var pump := _accent(fri, Vector3(px, 0.0, 3.0), PUMP)
+				if pump == null:
+					continue
 				put.call(pump, "Base", Vector3(0.78, 0.14, 0.54), Vector3(0.0, 0.07, 0.0), iron_m)
 				put.call(pump, "Body", Vector3(0.62, 1.38, 0.38), Vector3(0.0, 0.82, 0.0), red_m)
 				put.call(pump, "DialFace", Vector3(0.46, 0.34, 0.04), Vector3(0.0, 1.24, 0.19), cream_m)
@@ -174,25 +225,34 @@ func _build_district_accent(district_id: StringName, fri: Node3D, ground: Varian
 		&"school":
 			# Schoolyard weathered timber benches & pipe bike rack.
 			for bx: float in [-2.4, 2.4]:
-				var rack := Node3D.new()
-				rack.position = fri.position + fri.global_basis.x * bx + fri.global_basis.z * 3.1
-				rack.position.y = ground.height(rack.position)
-				rack.rotation.y = fri.rotation.y
-				add_child(rack)
+				var rack := _accent(fri, Vector3(bx, 0.0, 3.1), BENCH)
+				if rack == null:
+					continue
 				put.call(rack, "BenchSeat", Vector3(1.4, 0.06, 0.36), Vector3(0.0, 0.44, 0.0), wood_m)
 				for lx: float in [-0.58, 0.58]:
 					put.call(rack, "BenchLeg", Vector3(0.06, 0.44, 0.34), Vector3(lx, 0.22, 0.0), iron_m)
 		&"industrial", &"power_station":
 			# Red cast-iron wheel valve stand on steam/process main.
 			for vx: float in [-2.2, 2.2]:
-				var valve := Node3D.new()
-				valve.position = fri.position + fri.global_basis.x * vx + fri.global_basis.z * 2.3
-				valve.position.y = ground.height(valve.position)
-				valve.rotation.y = fri.rotation.y
-				add_child(valve)
+				var valve := _accent(fri, Vector3(vx, 0.0, 2.3), VALVE)
+				if valve == null:
+					continue
 				put.call(valve, "Stem", Vector3(0.10, 1.05, 0.10), Vector3(0.0, 0.525, 0.0), iron_m)
 				put.call(valve, "WheelX", Vector3(0.56, 0.055, 0.055), Vector3(0.0, 1.06, 0.0), red_m)
 				put.call(valve, "WheelZ", Vector3(0.055, 0.055, 0.56), Vector3(0.0, 1.06, 0.0), red_m)
+
+
+## The holder of one piece in front of the landmark, with its body, or null when something stands there.
+func _accent(fri: Node3D, offset: Vector3, shell: AABB) -> Node3D:
+	var pose: Array[Transform3D] = []
+	if not _seat(shell, fri.rotation.y, fri.position + fri.basis * offset, pose, true):
+		return null
+	var piece := Node3D.new()
+	piece.transform = pose[0]
+	piece.set_meta(&"spots", pose)
+	add_child(piece)
+	_Solids.add_solids(piece, shell, [Transform3D.IDENTITY])
+	return piece
 
 
 func _on_road(at: Vector3, roads: Array[Rect2], pad: float) -> bool:
@@ -344,22 +404,9 @@ func _mesh_slatted_bin() -> ArrayMesh:
 	return mesh
 
 
-func _add_mm(node_name: String, mesh: Mesh, mat: Material, xforms: Array[Transform3D], vis_end: float) -> void:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = xforms.size()
-	for i in xforms.size():
-		mm.set_instance_transform(i, xforms[i])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = node_name
-	mmi.multimesh = mm
-	if mat != null:
-		mmi.material_override = mat
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.visibility_range_end = vis_end
-	mmi.visibility_range_end_margin = 3.0
-	add_child(mmi)
+func _add_mm(node_name: String, mesh: Mesh, xforms: Array[Transform3D], shell: AABB, vis_end: float) -> void:
+	for tile in D1ForestOutskirts.add_tiles(self, node_name, mesh, null, xforms, vis_end, 3.0):
+		_Solids.add_solids(tile, shell, tile.get_meta(&"spots"))
 
 
 func _add_decal_mm(node_name: String, tex: Texture2D, xforms: Array[Transform3D], rough: float, vis_end: float, flat_y := true) -> void:
@@ -373,16 +420,4 @@ func _add_decal_mm(node_name: String, tex: Texture2D, xforms: Array[Transform3D]
 	mat.roughness = rough
 	mat.metallic = 0.0
 	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = q
-	mm.instance_count = xforms.size()
-	for i in xforms.size():
-		mm.set_instance_transform(i, xforms[i])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = node_name
-	mmi.multimesh = mm
-	mmi.material_override = mat
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.visibility_range_end = vis_end
-	add_child(mmi)
+	D1ForestOutskirts.add_tiles(self, node_name, q, mat, xforms, vis_end)

@@ -89,6 +89,8 @@ var _salvage_btn: Button
 var _selected_salvage: int = -1
 var _kit_panel: Control
 var _kit_vbox: VBoxContainer
+var _kit_scroll: ScrollContainer
+var _kit_heads: Array[Control] = []
 var _kit_info: Label
 var _kit_btn: Button
 ## What the keeper's kit shows: [kind, id], kind one of contract, relic, tint, mastery.
@@ -205,6 +207,7 @@ func _reset_view() -> void:
 	if is_visible_in_tree() and not has_meta(&"fade_out"):
 		_switch_tab(0)
 		(_craft_panel.get_node("RecipeScroll") as ScrollContainer).scroll_vertical = 0
+		_kit_scroll.scroll_vertical = 0
 		_recipe_btns[_selected_recipe].grab_focus()
 
 # UIManager can cancel a fading close without changing visible at all.
@@ -683,7 +686,25 @@ func _do_salvage() -> void:
 
 func _build_kit_panel(body: VBoxContainer) -> void:
 	_kit_panel = _row(body)
-	_kit_vbox = _list(_kit_panel, "KitScroll")
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_kit_panel.add_child(column)
+	# On a phone the list is three rows high: a key per section instead of a long pull.
+	var jumps := _row(column)
+	_kit_vbox = _list(column, "KitScroll")
+	_kit_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_kit_panel.add_theme_constant_override("separation", 24)
+	column.add_theme_constant_override("separation", 8)
+	jumps.add_theme_constant_override("separation", 6)
+	_kit_scroll = column.get_node("KitScroll")
+	_kit_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	for i in _KIT_JUMPS.size():
+		var jump := _button(jumps, _KIT_JUMPS[i], _jump_kit.bind(i))
+		jump.name = "KitJump%d" % i
+		jump.autowrap_mode = TextServer.AUTOWRAP_OFF
+		jump.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_style_choice(jump)
+		jump.add_theme_font_size_override("font_size", 14)
 	var plate := _details(_kit_panel)
 	_kit_info = _label(_copy(plate), "")
 	_kit_info.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -691,6 +712,14 @@ func _build_kit_panel(body: VBoxContainer) -> void:
 	_kit_info.add_theme_font_size_override("font_size", 18)
 	_kit_btn = _button(plate, "", _use_kit)
 	CraftThemeBridge.prepare_action(_kit_btn, true)
+
+
+const _KIT_JUMPS: Array[String] = ["KIT_JUMP_CONTRACTS", "KIT_JUMP_RELICS", "KIT_JUMP_TINTS", "KIT_JUMP_MASTERY"]
+
+
+func _jump_kit(section: int) -> void:
+	var into := _kit_scroll.get_global_transform().affine_inverse() * _kit_heads[section].global_position
+	_kit_scroll.scroll_vertical += int(into.y)
 
 
 const _CONTRACT_KEYS := {
@@ -737,6 +766,7 @@ func _refresh_kit() -> void:
 	var focus := get_viewport().gui_get_focus_owner()
 	var had_focus := focus != null and _kit_vbox.is_ancestor_of(focus)
 	_clear_rows(_kit_vbox)
+	_kit_heads.clear()
 	var group := ButtonGroup.new()
 	var here := DistrictManager.current_district
 	_kit_head("CONTRACT_RISK_TITLE")
@@ -761,6 +791,7 @@ func _refresh_kit() -> void:
 
 func _kit_head(key: String) -> void:
 	var head := _label(_kit_vbox, LocalizationManager.t(key).to_upper())
+	_kit_heads.append(head)
 	head.add_theme_font_size_override("font_size", 16)
 	head.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER_HI)
 	var rule := ColorRect.new()
