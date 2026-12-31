@@ -147,28 +147,18 @@ func _sample(district: StringName, stress_mode: bool = false) -> Dictionary:
 	var player := get_tree().get_first_node_in_group("player") as CharacterBody3D
 	var start_xz := Vector2(player.global_position.x, player.global_position.z) if player != null else Vector2.ZERO
 	var max_disp_m := 0.0
+	var max_step_m := 0.0
+	var crouch_verified := false
 	if stress_mode and player != null:
 		WeatherSystem.current = WeatherSystem.Weather.STORM
 		WeatherSystem._emit()
 		if "flashlight_enabled" in player and not bool(player.flashlight_enabled) and player.has_method("toggle_flashlight"):
 			player.call("toggle_flashlight")
-		# Pick longest unobstructed cardinal avenue from spawn so held-input traversal covers >= 25 m.
-		var sp := player.get_world_3d().direct_space_state
-		var best_dir := Vector3(0.0, 0.0, -1.0)
-		var best_clear := -1.0
-		var origin := player.global_position + Vector3(0.0, 1.0, 0.0)
-		for cand_dir: Vector3 in [Vector3(0.0, 0.0, -1.0), Vector3(0.0, 0.0, 1.0), Vector3(-1.0, 0.0, 0.0), Vector3(1.0, 0.0, 0.0)]:
-			var rq := PhysicsRayQueryParameters3D.create(origin, origin + cand_dir * 45.0, 1, [player.get_rid()])
-			var hit := sp.intersect_ray(rq)
-			var clear_m := origin.distance_to(hit["position"]) if not hit.is_empty() else 45.0
-			if clear_m > best_clear:
-				best_clear = clear_m
-				best_dir = cand_dir
-		if district == START and best_clear < 30.0:
-			player.global_position = Vector3(-8.0, maxf(player.global_position.y, 0.9), 20.0)
-			best_dir = Vector3(0.0, 0.0, -1.0)
+		# Pick longest unobstructed avenue from real spawn (zero teleports!).
+		var best_dir := _best_clear_dir(player)
 		player.rotation.y = atan2(-best_dir.x, -best_dir.z)
 		start_xz = Vector2(player.global_position.x, player.global_position.z)
+	var prev_xz := start_xz
 	var durations := PackedFloat64Array()
 	var peak_draws := 0
 	var peak_lights := 0
@@ -177,33 +167,61 @@ func _sample(district: StringName, stress_mode: bool = false) -> Dictionary:
 	var started := Time.get_ticks_usec()
 	var prior := started
 	var stress_frames := FRAME_COUNT * 3 if stress_mode else FRAME_COUNT
+	var crouch_phase := false
+	var crouch_elapsed := 0.0
+	var stuck_frames := 0
 	for frame in stress_frames:
 		if stress_mode and is_instance_valid(player):
-			# C-PERF-02: Drive real InputService multi-street traversal (>= 25 m net horizontal displacement).
+			# Honest physical InputService traversal (>= 25 m net horizontal displacement, real crouch, zero teleports).
 			InputService.set_joy_active(true)
 			InputService.set_joy_move_dir(Vector2(0.0, -1.0), 1.0)
 			if frame == 0:
 				InputService.set_joy_run_held(true)
-				Input.action_press("run")
+				_send_action(&"run", true)
 			if frame == 30 and player.has_method("_handle_dodge"):
 				InputService.request_dodge(Vector2(0.0, -1.0))
-			if frame == 60:
-				InputService.set_joy_move_dir(Vector2(0.0, -1.0), 1.0)
-			if frame == 90 and player.has_method("trigger_melee"):
-				player.call("trigger_melee")
-			if frame == 120:
+			if frame == 90:
 				InputService.request_attack()
-			if frame == 150:
-				Input.action_press("stealth")
-			elif frame == 180:
-				Input.action_release("stealth")
-				InputService.set_joy_run_held(true)
-				Input.action_press("run")
+			if frame == 140:
+				# Release sprint and send real stealth InputEventAction so InputService -> player_3d shrinks capsule to 1.2 m.
+				InputService.set_joy_run_held(false)
+				_send_action(&"run", false)
+				_send_action(&"stealth", true)
+				crouch_phase = true
+				crouch_elapsed = 0.0
+			if crouch_phase:
+				var cs := player.get_node_or_null("CollisionShape3D") as CollisionShape3D
+				var cap_h := (cs.shape as CapsuleShape3D).height if (cs != null and cs.shape is CapsuleShape3D) else 9.9
+				if bool(player.get("_crouching")) and cap_h <= 1.25:
+					crouch_verified = true
+				if crouch_elapsed >= 0.85 and crouch_verified or crouch_elapsed >= 1.5:
+					_send_action(&"stealth", false)
+					# Tap once more to toggle _joy_stealth_toggled back off via real InputEventAction.
+					if InputService.is_stealth_toggled():
+						_send_action(&"stealth", true)
+						_send_action(&"stealth", false)
+					crouch_phase = false
+					InputService.set_joy_run_held(true)
+					_send_action(&"run", true)
 			var cur_xz := Vector2(player.global_position.x, player.global_position.z)
+			var step_m := cur_xz.distance_to(prev_xz)
+			max_step_m = maxf(max_step_m, step_m)
+			if step_m < 0.015 and not crouch_phase:
+				stuck_frames += 1
+				if stuck_frames >= 18:
+					var alt_dir := _best_clear_dir(player)
+					player.rotation.y = atan2(-alt_dir.x, -alt_dir.z)
+					stuck_frames = 0
+			else:
+				stuck_frames = 0
+			prev_xz = cur_xz
 			max_disp_m = maxf(max_disp_m, cur_xz.distance_to(start_xz))
 		await get_tree().process_frame
 		var now := Time.get_ticks_usec()
-		durations.append(float(now - prior) / 1000.0)
+		var dt_ms := float(now - prior) / 1000.0
+		durations.append(dt_ms)
+		if crouch_phase:
+			crouch_elapsed += dt_ms / 1000.0
 		prior = now
 		if not _in_game(district):
 			_fail("left %s gameplay during capture" % district)
@@ -222,11 +240,14 @@ func _sample(district: StringName, stress_mode: bool = false) -> Dictionary:
 		InputService.set_joy_run_held(false)
 		InputService.set_joy_move_dir(Vector2.ZERO, 0.0)
 		InputService.set_joy_active(false)
-		Input.action_release("run")
-		Input.action_release("stealth")
+		_send_action(&"run", false)
+		_send_action(&"stealth", false)
+		if InputService.is_stealth_toggled():
+			_send_action(&"stealth", true)
+			_send_action(&"stealth", false)
 	durations.sort()
 	var net_disp_m := Vector2(player.global_position.x, player.global_position.z).distance_to(start_xz) if (stress_mode and is_inside_tree() and is_instance_valid(player)) else 0.0
-	return {
+	var out_dict := {
 		"samples": stress_frames,
 		"mode": "route_stress" if stress_mode else "static",
 		"net_displacement_m": snappedf(net_disp_m, 0.01),
@@ -242,6 +263,36 @@ func _sample(district: StringName, stress_mode: bool = false) -> Dictionary:
 		"vram_mb": float(peak_vram) / MIB,
 		"voices": peak_voices,
 	}
+	if stress_mode:
+		out_dict["crouch_verified"] = crouch_verified
+		out_dict["teleported"] = max_step_m > 2.5
+		out_dict["max_step_m"] = snappedf(max_step_m, 0.01)
+	return out_dict
+
+func _send_action(action: StringName, pressed: bool) -> void:
+	var ev := InputEventAction.new()
+	ev.action = action
+	ev.pressed = pressed
+	ev.strength = 1.0 if pressed else 0.0
+	Input.parse_input_event(ev)
+
+func _best_clear_dir(player: CharacterBody3D) -> Vector3:
+	var sp := player.get_world_3d().direct_space_state
+	var origin := player.global_position + Vector3(0.0, 1.0, 0.0)
+	var best_dir := -player.global_basis.z
+	best_dir.y = 0.0
+	best_dir = best_dir.normalized() if best_dir.length_squared() > 0.001 else Vector3(0.0, 0.0, -1.0)
+	var best_clear := -1.0
+	for i in 16:
+		var ang := float(i) * TAU / 16.0
+		var cand := Vector3(sin(ang), 0.0, -cos(ang))
+		var rq := PhysicsRayQueryParameters3D.create(origin, origin + cand * 45.0, 1, [player.get_rid()])
+		var hit := sp.intersect_ray(rq)
+		var clear_m := origin.distance_to(hit["position"]) if not hit.is_empty() else 45.0
+		if clear_m > best_clear:
+			best_clear = clear_m
+			best_dir = cand
+	return best_dir
 
 func _fog_cards() -> int:
 	var scene := get_tree().current_scene

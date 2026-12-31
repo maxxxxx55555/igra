@@ -17,14 +17,15 @@ const _DEC_LEAVES := preload("res://assets/textures/pbr/photo_decal_wet_leaves.w
 const _DEC_WICK := preload("res://assets/textures/pbr/photo_decal_wall_wick.webp")
 const _DEC_POSTER := preload("res://assets/textures/pbr/photo_decal_poster_1980s.webp")
 const _Solids := preload("res://scripts/world/physics_props.gd")
+const _PeriodKit := preload("res://scripts/art/period_glb_kit.gd")
 # What a player meets of each piece, in the metres of its own mesh.
-const MAILBOX := AABB(Vector3(-0.23, 0.0, -0.17), Vector3(0.46, 1.53, 0.36))
+const MAILBOX := AABB(Vector3(-0.23, 0.0, -0.14), Vector3(0.46, 1.55, 0.35))
 const BOARD := AABB(Vector3(-0.83, 0.0, -0.16), Vector3(1.66, 2.12, 0.44))
-const PLANTER := AABB(Vector3(-0.39, 0.0, -0.39), Vector3(0.78, 1.40, 0.78))
+const PLANTER := AABB(Vector3(-0.39, 0.0, -0.39), Vector3(0.78, 1.86, 0.78))
 const BIN := AABB(Vector3(-0.21, 0.0, -0.21), Vector3(0.42, 0.66, 0.42))
-const PUMP := AABB(Vector3(-0.39, 0.0, -0.27), Vector3(0.78, 1.61, 0.54))
+const PUMP := AABB(Vector3(-0.36, 0.0, -0.24), Vector3(0.81, 1.54, 0.48))
 const BENCH := AABB(Vector3(-0.70, 0.0, -0.18), Vector3(1.40, 0.47, 0.36))
-const VALVE := AABB(Vector3(-0.28, 0.0, -0.28), Vector3(0.56, 1.09, 0.56))
+const VALVE := AABB(Vector3(-0.285, 0.0, -0.285), Vector3(0.57, 1.08, 0.57))
 const DOOR_GAP_M := 2.2
 
 var _ground: Variant
@@ -133,11 +134,11 @@ func build(district_id: StringName, ground: Variant, sb: Node, clear: Array[Vect
 
 	# 3. Emit one MultiMesh per furniture / decal family and tile of the ground.
 	if not mailbox_xforms.is_empty():
-		_add_mm("PeriodMailboxesMM", _mesh_mailbox(), mailbox_xforms, MAILBOX, 58.0)
+		_add_mm("PeriodMailboxesMM", _PeriodKit.mesh(_PeriodKit.MAILBOX), mailbox_xforms, MAILBOX, 58.0)
 	if not board_xforms.is_empty():
 		_add_mm("PeriodNoticeBoardsMM", _mesh_notice_board(), board_xforms, BOARD, 58.0)
 	if not planter_xforms.is_empty():
-		_add_mm("PeriodPlantersMM", _mesh_planter(), planter_xforms, PLANTER, 56.0)
+		_add_mm("PeriodPlantersMM", _PeriodKit.mesh(_PeriodKit.SPRUCE_PLANTER), planter_xforms, PLANTER, 56.0)
 	if not bin_xforms.is_empty():
 		_add_mm("PeriodSlattedBinsMM", _mesh_slatted_bin(), bin_xforms, BIN, 52.0)
 	if not leaf_xforms.is_empty():
@@ -194,10 +195,8 @@ func _seat(shell: AABB, yaw: float, at: Vector3, into: Array[Transform3D], by_la
 
 
 func _build_district_accent(district_id: StringName, fri: Node3D) -> void:
-	var red_m := _pbr_mat("photo_red_enamel_metal", Color(0.42, 0.16, 0.15), 0.72, 0.18)
 	var iron_m := _pbr_mat("photo_cast_iron", Color(0.48, 0.48, 0.50), 0.72, 0.35)
 	var wood_m := _pbr_mat("photo_wood_slats", Color(0.44, 0.36, 0.29), 0.94)
-	var cream_m := _pbr_mat("photo_cream_plaster", Color(0.50, 0.46, 0.40), 0.92)
 
 	var put := func(parent: Node3D, n: String, sz: Vector3, pos: Vector3, mat: Material, rot := Vector3.ZERO) -> void:
 		var mi := MeshInstance3D.new()
@@ -211,17 +210,22 @@ func _build_district_accent(district_id: StringName, fri: Node3D) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(mi)
 
+	var put_glb := func(parent: Node3D, n: String, prop: StringName, reach: float) -> void:
+		var mi := MeshInstance3D.new()
+		mi.name = n
+		mi.mesh = _PeriodKit.mesh(prop)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = reach
+		parent.add_child(mi)
+
 	match district_id:
 		&"gas_station":
-			# 1980s mechanical dial fuel pump pedestals (analog USSR style, 0 digital LED!).
+			# Blender-baked 1980s mechanical dial fuel pump pedestals (analog USSR style, 0 digital LED!).
 			for px: float in [-2.6, 2.6]:
 				var pump := _accent(fri, Vector3(px, 0.0, 3.0), PUMP)
 				if pump == null:
 					continue
-				put.call(pump, "Base", Vector3(0.78, 0.14, 0.54), Vector3(0.0, 0.07, 0.0), iron_m)
-				put.call(pump, "Body", Vector3(0.62, 1.38, 0.38), Vector3(0.0, 0.82, 0.0), red_m)
-				put.call(pump, "DialFace", Vector3(0.46, 0.34, 0.04), Vector3(0.0, 1.24, 0.19), cream_m)
-				put.call(pump, "Cap", Vector3(0.68, 0.10, 0.44), Vector3(0.0, 1.56, 0.0), iron_m)
+				put_glb.call(pump, "FuelPump1980s", _PeriodKit.FUEL_PUMP, 58.0)
 		&"school":
 			# Schoolyard weathered timber benches & pipe bike rack.
 			for bx: float in [-2.4, 2.4]:
@@ -232,14 +236,12 @@ func _build_district_accent(district_id: StringName, fri: Node3D) -> void:
 				for lx: float in [-0.58, 0.58]:
 					put.call(rack, "BenchLeg", Vector3(0.06, 0.44, 0.34), Vector3(lx, 0.22, 0.0), iron_m)
 		&"industrial", &"power_station":
-			# Red cast-iron wheel valve stand on steam/process main.
+			# Blender-baked red cast-iron wheel valve stand on steam/process main.
 			for vx: float in [-2.2, 2.2]:
 				var valve := _accent(fri, Vector3(vx, 0.0, 2.3), VALVE)
 				if valve == null:
 					continue
-				put.call(valve, "Stem", Vector3(0.10, 1.05, 0.10), Vector3(0.0, 0.525, 0.0), iron_m)
-				put.call(valve, "WheelX", Vector3(0.56, 0.055, 0.055), Vector3(0.0, 1.06, 0.0), red_m)
-				put.call(valve, "WheelZ", Vector3(0.055, 0.055, 0.56), Vector3(0.0, 1.06, 0.0), red_m)
+				put_glb.call(valve, "ValveWheel1980s", _PeriodKit.VALVE_WHEEL, 58.0)
 
 
 ## The holder of one piece in front of the landmark, with its body, or null when something stands there.
@@ -297,32 +299,6 @@ func _weld_box(st: SurfaceTool, sz: Vector3, pos: Vector3, rot_deg := Vector3.ZE
 	st.append_from(bm, 0, xf)
 
 
-func _mesh_mailbox() -> ArrayMesh:
-	var mesh := ArrayMesh.new()
-	var blue := StandardMaterial3D.new()
-	_PBR.apply(blue, "photo_cast_iron")
-	blue.albedo_texture = null
-	blue.albedo_color = Color(0.032, 0.068, 0.145)
-	blue.roughness = 0.80
-	blue.metallic = 0.20
-	blue.normal_scale = 0.45
-	blue.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	var iron := _pbr_mat("photo_cast_iron", Color(0.38, 0.38, 0.40), 0.78, 0.35)
-	var st1 := SurfaceTool.new()
-	st1.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_weld_box(st1, Vector3(0.42, 0.62, 0.28), Vector3(0.0, 1.18, 0.0))
-	_weld_box(st1, Vector3(0.46, 0.06, 0.34), Vector3(0.0, 1.50, 0.02))
-	st1.set_material(blue)
-	st1.commit(mesh)
-	var st2 := SurfaceTool.new()
-	st2.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_weld_box(st2, Vector3(0.08, 0.90, 0.08), Vector3(0.0, 0.45, 0.0))
-	_weld_box(st2, Vector3(0.28, 0.04, 0.04), Vector3(0.0, 1.38, 0.145))
-	st2.set_material(iron)
-	st2.commit(mesh)
-	return mesh
-
-
 func _mesh_notice_board() -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	var wood := _pbr_mat("photo_wood_slats", Color(0.42, 0.34, 0.27), 0.94)
@@ -348,40 +324,6 @@ func _mesh_notice_board() -> ArrayMesh:
 	st2.append_from(q, 0, Transform3D(Basis(Vector3.UP, PI), Vector3(0.0, 1.48, -0.048)))
 	st2.set_material(paper)
 	st2.commit(mesh)
-	return mesh
-
-
-func _mesh_planter() -> ArrayMesh:
-	var mesh := ArrayMesh.new()
-	var wood := _pbr_mat("photo_wood_slats", Color(0.40, 0.32, 0.25), 0.94)
-	var dark := _pbr_mat("photo_wood_slats", Color(0.24, 0.19, 0.15), 0.96)
-	var bush := StandardMaterial3D.new()
-	bush.albedo_color = Color(0.045, 0.072, 0.045)
-	bush.roughness = 0.97
-	bush.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	var st1 := SurfaceTool.new()
-	st1.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_weld_box(st1, Vector3(0.72, 0.62, 0.72), Vector3(0.0, 0.31, 0.0))
-	st1.set_material(wood)
-	st1.commit(mesh)
-	var st2 := SurfaceTool.new()
-	st2.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for sx: float in [-0.365, 0.365]:
-		_weld_box(st2, Vector3(0.035, 0.78, 0.045), Vector3(sx, 0.31, 0.0), Vector3(42.0, 0.0, 0.0))
-		_weld_box(st2, Vector3(0.035, 0.78, 0.045), Vector3(sx, 0.31, 0.0), Vector3(-42.0, 0.0, 0.0))
-	st2.set_material(dark)
-	st2.commit(mesh)
-	var st3 := SurfaceTool.new()
-	st3.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for ti in 4:
-		var cm := CylinderMesh.new()
-		cm.bottom_radius = lerpf(0.34, 0.14, float(ti) / 3.0)
-		cm.top_radius = cm.bottom_radius * 0.30
-		cm.height = 0.28
-		cm.radial_segments = 7
-		st3.append_from(cm, 0, Transform3D(Basis(Vector3.UP, ti * 0.65), Vector3(0.0, 0.78 + float(ti) * 0.19, 0.0)))
-	st3.set_material(bush)
-	st3.commit(mesh)
 	return mesh
 
 

@@ -36,6 +36,7 @@ var _sconce_mat: StandardMaterial3D
 var _mist_mm: MultiMeshInstance3D
 var _mist_mat: ShaderMaterial
 var _booth_pos := Vector3.INF
+var _bark_mats: Array[StandardMaterial3D] = []
 
 
 func build(district_id: StringName, ground: Variant, sb: Node, clear: Array[Vector2], shadows: MultiMeshInstance3D) -> void:
@@ -107,6 +108,15 @@ func _exit_tree() -> void:
 func _on_setting(key: String, _value: Variant) -> void:
 	if key in ["graphics_tier", "reduce_ui_motion"]:
 		_apply_mist(PowerGrid.get_stage(_district_id))
+	if key == "graphics_tier":
+		_apply_bark_parallax()
+
+
+func _apply_bark_parallax() -> void:
+	var allow := _PBR.allow_parallax()
+	for m in _bark_mats:
+		if is_instance_valid(m):
+			m.heightmap_enabled = allow and m.heightmap_texture != null
 
 
 func _on_stage_changed(id: StringName, stage: int) -> void:
@@ -416,7 +426,20 @@ func _build_keeper_booth(at: Vector3, yaw: float, ground: Variant, shadows: Mult
 				if si < spots.size():
 					spots[si] = sxf
 
-	# Trampled wet mud from the doorstep outwards (photo 10!). One plane: three of them in one height flickered.
+	# Clear any DeadGrass tufts inside the Keeper's Booth & doorway mud footprint (prevents dark grass strokes poking through mud!).
+	var dead_grass := get_parent().get_parent().get_node_or_null("Skyline/DeadGrass") as MultiMeshInstance3D
+	if dead_grass != null and dead_grass.multimesh != null:
+		var inv_booth := booth.global_transform.affine_inverse()
+		var mud_keepout := Rect2(-3.3, -2.2, 7.2, 7.3)
+		for gi in dead_grass.multimesh.instance_count:
+			var gxf: Transform3D = dead_grass.multimesh.get_instance_transform(gi)
+			var local_p := inv_booth * (dead_grass.global_transform * gxf.origin)
+			if mud_keepout.has_point(Vector2(local_p.x, local_p.z)):
+				gxf.basis = Basis.from_scale(Vector3.ZERO)
+				gxf.origin.y = -50.0
+				dead_grass.multimesh.set_instance_transform(gi, gxf)
+
+	# Trampled wet mud from the doorstep outwards (photo 10!). Single non-overlapping plane: zero z-fighting.
 	var mud_at := booth.transform * Vector3(0.0, 0.0, 2.85)
 	mud_at.y = ground.height(mud_at) + 0.016
 	var mud: Array[Transform3D] = [Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(2.3, 1.0, 2.4)), mud_at)]
@@ -508,6 +531,7 @@ func _bark_mat(pbr_set: String, tint: Color, rough: float) -> StandardMaterial3D
 	m.uv1_triplanar = false
 	m.uv1_scale = Vector3(1.0, 1.0, 1.0)
 	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	_bark_mats.append(m)
 	return m
 
 

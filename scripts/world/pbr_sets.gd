@@ -46,6 +46,13 @@ static func _resolve_tex(base_no_ext: String) -> String:
 		return pp
 	return ""
 
+static func allow_parallax() -> bool:
+	var tree := Engine.get_main_loop() as SceneTree
+	var settings := tree.root.get_node_or_null("SettingsManager") if tree != null else null
+	if settings != null:
+		return int(settings.call("get_setting", "graphics_tier", 2)) >= 2
+	return not OS.has_feature("android")
+
 static func apply(mat: StandardMaterial3D, set_name: String) -> StandardMaterial3D:
 	if set_name.is_empty():
 		return mat
@@ -95,12 +102,12 @@ static func apply(mat: StandardMaterial3D, set_name: String) -> StandardMaterial
 			mat.roughness = 1.0
 			mat.roughness_texture = load(rgh_path)
 	if PARALLAX.has(set_name):
-		mat.heightmap_enabled = true
+		mat.heightmap_texture = load(DIR + set_name + "_height.webp")
 		mat.heightmap_deep_parallax = true
 		mat.heightmap_min_layers = 4
 		mat.heightmap_max_layers = 4
 		mat.heightmap_scale = PARALLAX[set_name]
-		mat.heightmap_texture = load(DIR + set_name + "_height.webp")
+		mat.heightmap_enabled = allow_parallax()
 	mat.uv1_triplanar = true
 	mat.uv1_scale = Vector3.ONE * profile.x
 	return mat

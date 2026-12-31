@@ -312,9 +312,19 @@ static func _toast_lifetime(r: Node) -> void:
 	var fresh: Array = stack.get_children().filter(func(c: Node) -> bool: return not before.has(c))
 	var row: Node = fresh[0] if fresh.size() == 1 else null
 	var shown: bool = row != null  # a freed row compares equal to null, so this is read before the waits
-	await r.get_tree().create_timer(2.7).timeout
+	if not is_instance_valid(r) or not r.is_inside_tree():
+		return
+	var tree := r.get_tree()
+	if not is_instance_valid(tree):
+		return
+	await tree.create_timer(2.7, true, false, true).timeout
 	var still: bool = shown and is_instance_valid(row)
-	await r.get_tree().create_timer(0.8).timeout
+	if not is_instance_valid(r) or not r.is_inside_tree():
+		return
+	tree = r.get_tree()
+	if not is_instance_valid(tree):
+		return
+	await tree.create_timer(0.8, true, false, true).timeout
 	var gone: bool = shown and not is_instance_valid(row)
 	r._ok(still and gone, "TO1 a toast is on screen at 2.7 s and gone by 3.5 s (shown %s, at 2.7 s %s, gone %s)" % [shown, still, gone])
 

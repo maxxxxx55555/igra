@@ -25,6 +25,13 @@ function Invoke-Native([string]$Exe, [string[]]$Arguments) {
 
 $git = Find-Tool 'git' @("$env:ProgramFiles\Git\cmd\git.exe", "$env:LOCALAPPDATA\Programs\Git\cmd\git.exe")
 $gh = Find-Tool 'gh' @("$env:ProgramFiles\GitHub CLI\gh.exe", "$env:LOCALAPPDATA\Programs\GitHub CLI\gh.exe", "$env:USERPROFILE\scoop\shims\gh.exe")
+$apksigner = Find-Tool 'apksigner' @(
+    "$env:ANDROID_HOME\build-tools\*\apksigner.bat",
+    "C:\Android\Sdk\build-tools\*\apksigner.bat",
+    "$env:LOCALAPPDATA\Android\Sdk\build-tools\*\apksigner.bat",
+    "$env:ProgramFiles\Android\Android Studio\*\build-tools\*\apksigner.bat"
+)
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 if (-not $Repo) {
     foreach ($place in (Join-Path $PSScriptRoot '..\..\..'), "$env:USERPROFILE\Desktop\TLS_c48_release") {
         if (Test-Path -LiteralPath (Join-Path $place 'project.godot')) { $Repo = (Resolve-Path -LiteralPath $place).Path; break }
@@ -44,7 +51,45 @@ if ($LASTEXITCODE -ne 0) { throw 'Not logged in. Run: gh auth login' }
 $head = Invoke-Native $git @('rev-parse', 'HEAD')
 $null = Invoke-Native $gh @('api', "repos/$Slug/commits/$head", '--jq', '.sha')  # The commit has to be on GitHub first.
 
-# A07: Strictly validate embedded provenance & durable per-artifact SHA-256 receipt BEFORE ANY remote tag/release mutation!
+# Independent byte-level APK provenance & certificate verification directly from BOTH APKs BEFORE ANY remote tag/release mutation!
+function Read-ApkEmbeddedCommit([string]$ApkPath) {
+    $zip = [IO.Compression.ZipFile]::OpenRead($ApkPath)
+    try {
+        $entry = $zip.GetEntry('assets/data/build_provenance.json')
+        if (-not $entry) {
+            throw "A07: APK '$ApkPath' is missing embedded assets/data/build_provenance.json"
+        }
+        $reader = New-Object IO.StreamReader($entry.Open(), [Text.Encoding]::UTF8)
+        try {
+            $jsonText = $reader.ReadToEnd()
+        } finally {
+            $reader.Dispose()
+        }
+    } finally {
+        $zip.Dispose()
+    }
+    $parsed = $jsonText | ConvertFrom-Json
+    $sha = ''
+    if ($parsed -and $parsed.source_commit) { $sha = [string]$parsed.source_commit.Trim().ToLower() }
+    if ($sha -notmatch '^[0-9a-f]{40}$') {
+        throw "A07: Invalid embedded source_commit '$sha' inside '$ApkPath'"
+    }
+    return $sha
+}
+
+function Verify-ApkSignatureAndCert([string]$ApkPath) {
+    $sigOut = & $apksigner verify --verbose --print-certs $ApkPath 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw "A07: apksigner verify failed on '$ApkPath':`n$($sigOut -join "`n")"
+    }
+    $joined = $sigOut -join "`n"
+    $m = [regex]::Match($joined, 'Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F]{64})')
+    if (-not $m.Success) {
+        throw "A07: Could not extract Signer #1 SHA-256 cert digest from '$ApkPath'"
+    }
+    return $m.Groups[1].Value.ToLower()
+}
+
 $provFile = Join-Path $Out 'build_provenance_stamped.json'
 if (-not (Test-Path -LiteralPath $provFile)) {
     throw "A07: Missing mandatory stamped build provenance file: $provFile"
@@ -63,19 +108,32 @@ if (-not $exportReceipt.source_commit -or $exportReceipt.source_commit.ToLower()
 }
 $receiptPath = Join-Path $Out 'TLS_RELEASE_SHA256.json'
 $receipt = [ordered]@{ source_commit = $head; tag = $tag; artifacts = @{} }
+$sharedCert = ''
 foreach ($name in $apks.Keys) {
     $file = Join-Path $Out $name
     $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLower()
     $size = (Get-Item -LiteralPath $file).Length
-    $rec = $exportReceipt.artifacts.$name
-    if (-not $rec -or $rec.sha256.ToLower() -ne $digest -or [long]$rec.bytes -ne $size -or $rec.embedded_commit.ToLower() -ne $head.ToLower()) {
-        throw "A07: Artifact '$name' failed pre-publish receipt verification (sha=$digest size=$size)."
+    $apkCommit = Read-ApkEmbeddedCommit -ApkPath $file
+    if ($apkCommit -ne $head.ToLower()) {
+        throw "A07: Byte-level APK embedded commit '$apkCommit' in '$name' != HEAD '$head'."
     }
+    $certSha = Verify-ApkSignatureAndCert -ApkPath $file
+    if (-not $sharedCert) {
+        $sharedCert = $certSha
+    } elseif ($sharedCert -ne $certSha) {
+        throw "A07: APK signing cert mismatch on '$name': $certSha != $sharedCert"
+    }
+    $rec = $exportReceipt.artifacts.$name
+    if (-not $rec -or $rec.sha256.ToLower() -ne $digest -or [long]$rec.bytes -ne $size -or $rec.embedded_commit.ToLower() -ne $apkCommit) {
+        throw "A07: Artifact '$name' failed pre-publish receipt verification (sha=$digest size=$size embedded=$apkCommit)."
+    }
+    Write-Host "[A07] Verified APK bytes: $name commit=$apkCommit cert=$certSha sha256=$digest"
     $receipt.artifacts[$name] = @{
         sha256 = $digest
         bytes = $size
         source_commit = $head
-        embedded_commit = $rec.embedded_commit.ToLower()
+        embedded_commit = $apkCommit
+        apk_signer_sha256 = $certSha
     }
 }
 [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json -Depth 4))

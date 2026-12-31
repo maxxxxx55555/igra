@@ -4,6 +4,15 @@
 
 Record the commit, artifact SHA-256, device, tester and date for each pass. Leave unverified items open. See the [owner runbook](docs/MONETIZATION_GO_LIVE_GUIDE.md) for console steps and [prior checklist](https://github.com/maxxxxx55555/igra/blob/465f608213305639d1e3942a457c8dad6ad3071e/RELEASE_CHECKLIST.md) for historical evidence.
 
+## Cycle 56 release
+
+Branch `cycle56/blender-pbr-gold`, merging `c383eb0ad` (Blender Cycles-baked 1980s hero GLB pack + VRAM mipmaps) and `origin/cycle56/dot-c55-fixes` (`b13868126`). Single frozen `S_C56` commit with zero post-freeze tracked edits; final gate log lives outside git in `Desktop\TLS_v2_release_out\C56_GOLD_GATE_LOG.txt`.
+
+- [x] **Step 0 (pre-merge guard & merge):** merged `origin/cycle56/dot-c55-fixes` (`b13868126`) into `cycle56/blender-pbr-gold` (`c383eb0ad`) with `data/integrity_manifest.json` regenerated; removed temporary `TLS_c56_code` worktree; preserved all Blender Cycles textures (never ran legacy `build_photo_pbr_1980s.py`).
+- [x] **Step 1 (GLB kit wiring, DeadGrass fix, parallax mobile safety):** wired `PeriodGlbKit` (`MAILBOX`, `FUEL_PUMP`, `SPRUCE_PLANTER`, `VALVE_WHEEL`) into `d11_period_props.gd` with exact GLB AABBs, Layer-1 solids, `>= 2.2 m` clearances, and `24 m` chunked tiles; excluded `DeadGrass` inside Keeper's Booth/mud footprint (single decal plane) in `d1_forest_outskirts.gd`; gated 4-step height parallax on `graphics_tier >= 2` (`pbr_sets.gd` + live toggle in `d1_forest_outskirts.gd`, zero `global_shader_parameter_get` errors).
+- [x] **Step 2 (byte-level APK provenance, honest `--route-stress`, 3 gate closures):** hardened `5_publish_apk_links.ps1` to extract embedded `assets/data/build_provenance.json` and verify `apksigner` cert SHA-256 directly from BOTH APKs before remote mutations; removed pre-sample teleport and verified real `InputEventAction` crouch `1.2 m` + `>= 25 m` net displacement in `perf_capture.gd` / `perf_gate.py`; aligned `TO1` timer clock domain (`ignore_time_scale = true`) in `uifx_checks.gd` preserving `>= 2.7 s` / `<= 3.5 s`.
+- [ ] **Held (`G8-P0-03`):** move production tag `v2.0.0` and dispatch signed Play AAB only after Dot C56 gold audit `GO` and physical phone test.
+
 ## Cycle 55 release
 
 Branch `cycle55/forest-1980s-10of10`, integrating Codex Step 1 (`249b7d089`) and Claude Step 2 (`d59ebc6d8`). Single frozen `S_C55` commit with zero post-freeze tracked edits.

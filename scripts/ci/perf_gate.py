@@ -154,6 +154,14 @@ def check_report(report, profile, commit, *, budget=True, require_60=False):
                 if (minimum and value < limit) or (not minimum and value > limit):
                     bound = ">=" if minimum else "<="
                     failures.append(f"{label}: {metric}={value} requires {bound} {limit}")
+        if measured.get("mode") == "route_stress":
+            disp = measured.get("net_displacement_m")
+            if type(disp) not in (int, float) or not math.isfinite(disp) or disp < 25.0:
+                failures.append(f"{label}: route_stress requires net_displacement_m >= 25.0 (got {disp!r})")
+            if measured.get("crouch_verified") is not True:
+                failures.append(f"{label}: route_stress requires crouch_verified=true")
+            if measured.get("teleported") is not False:
+                failures.append(f"{label}: route_stress detected teleport (teleported={measured.get('teleported')!r})")
         if timing_valid:
             target = report_timing(label, measured["fps"], measured["p95_ms"], resolution)
             if require_60 and not target:

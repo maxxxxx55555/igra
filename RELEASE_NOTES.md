@@ -6,6 +6,20 @@
 
 Android version `2.0.0` · `versionCode 21`.
 
+### Cycle 56 changes (Blender Cycles-Baked 1980s Hero GLB Pack, Dot C55 Blockers Closed, Honest Gates & Byte-Level APK Provenance)
+
+- **Merged Blender PBR & Dot C55 Fixes (`cycle56/blender-pbr-gold` + `origin/cycle56/dot-c55-fixes`):**
+  - Merged `c383eb0ad` (7 headless Blender Cycles-baked 1980s GLB hero props: `taksofon_1980s`, `soviet_sedan_1980s`, `soviet_van_1980s`, `mailbox_pochta_1980s`, `fuel_pump_1980s`, `spruce_planter_1980s`, `valve_wheel_1980s`; de-lit seamless PBR maps + VRAM mipmap `.import` profiles, `312/312` asset credits SHA-256) with `b13868126` (all Dot C55 P0/P1 blockers: Layer-1 static colliders, `24 m` spatial chunked MultiMesh tiles, atomic blackout lighting/garland/ash sync, `>= 48 px` physical `UtilityTray`, `MetaLoop` `sec`/`seen` persistence, `24`-shard pool cap, and honest real-input tests `c49_claude/lesson`, `c55_systems`, `c56_systems`, `c56_world`).
+- **Integration Handoffs & Mobile Safety (`d11_period_props.gd`, `d1_forest_outskirts.gd`, `pbr_sets.gd`):**
+  - Replaced procedural mailbox, fuel pump, 4-cone spruce planter, and crossbar valve meshes in `scripts/world/d11_period_props.gd` with `PeriodGlbKit` (`mailbox_pochta_1980s.glb`, `fuel_pump_1980s.glb`, `spruce_planter_1980s.glb`, `valve_wheel_1980s.glb`), updated AABBs to match exact GLB footprints, and preserved Layer-1 static colliders, `>= 2.2 m` clearances, and `24 m` spatial chunking.
+  - Cleared `Props/Skyline/DeadGrass` tufts inside the Keeper's Booth & doorway mud footprint in `scripts/world/d1_forest_outskirts.gd` (single non-overlapping `ThresholdMudMM` decal plane, zero grass speckles or z-fighting).
+  - Gated 4-step height parallax in `scripts/world/pbr_sets.gd` and live in `d1_forest_outskirts.gd` on `graphics_tier >= 2` (strictly bypassed on Android Low/Med / `mobile_fast`, zero `global_shader_parameter_get` runtime calls).
+- **Hardened Provenance, Honest Route-Stress & Gate Fixes (`5_publish_apk_links.ps1`, `perf_capture.gd`, `perf_gate.py`, `uifx_checks.gd`):**
+  - `tools/release/ps/5_publish_apk_links.ps1` now independently extracts `assets/data/build_provenance.json` (`source_commit`) and runs `apksigner verify --verbose --print-certs` directly on BOTH built APK files before any remote GitHub tag/release mutation.
+  - `scripts/ci/tools/perf_capture.gd --route-stress` removes the pre-sample teleport, uses 16-ray clear-avenue steering, sends real `InputEventAction` `"run"`/`"stealth"` events verifying real `1.2 m` crouch state (`crouch_verified=true`) and `teleported=false`, and `scripts/ci/perf_gate.py` enforces those invariants strictly when `mode == "route_stress"`.
+  - Aligned `TO1` timer clock domain (`ignore_time_scale = true`) in `scripts/tools/rc16/uifx_checks.gd` to match `toast_manager.gd:418`, preserving strict `>= 2.7 s` visible / `<= 3.5 s` gone thresholds.
+- **Verification note:** Final frozen `S_C56` gate results, warm VRAM/FPS/p95 captures, showcase collage, and APK SHA-256 receipts are recorded outside git in `C:\Users\Maxsim\Desktop\TLS_v2_release_out\C56_GOLD_GATE_LOG.txt`.
+
 ### Cycle 55 changes (1980s Photo-Derived PBR Library, D1 Forest Opening & `ТАКСОФОН`, 3-Layer Density D1–D11, Analog Audio & Meta-Loop)
 
 - **Block 1 — Real-Life Owner-Photo PBR Library (`tools/art/build_photo_pbr_1980s.py`, `assets/real_asset_credits.json`):**
