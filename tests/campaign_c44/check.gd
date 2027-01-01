@@ -345,7 +345,7 @@ func _xp_of(action: Callable) -> int:
 
 func _check_progress_rules() -> void:
 	var paid := {}
-	for id: StringName in [&"shadow", &"crawler", &"rotter", &"hound", &"watcher", &"hunter", &"burner", &"sharpshooter", &"destroyer", &"brute", &"tvar", &"boss"]:
+	for id: StringName in [&"shadow", &"crawler", &"rotter", &"hound", &"watcher", &"hunter", &"burner", &"sharpshooter", &"destroyer", &"brute", &"tvar", &"boss", &"starukha"]:
 		paid[id] = _xp_of(XpManager._on_enemy_killed.bind(id))
 		_check(id == &"shadow" or paid[id] > paid[&"shadow"], "%s pays more XP than a Shadow (%d)" % [id, paid[id]])
 	_check(paid[&"tvar"] > paid[&"brute"] and paid[&"brute"] > paid[&"destroyer"] and paid[&"boss"] > paid[&"tvar"], "XP follows danger")
@@ -409,7 +409,7 @@ func _check_codex() -> void:
 	for roster: Array in EnemyPool.ROSTER_BY_DISTRICT.values() + [[EnemyPool.TVAR]]:
 		for scene: PackedScene in roster:
 			scenes[StringName(scene.resource_path.get_file().trim_suffix("_3d.tscn"))] = scene
-	_check(scenes.size() == 12, "twelve pages, twelve creatures (%d)" % scenes.size())
+	_check(scenes.size() == 13, "thirteen pages, thirteen creatures (%d)" % scenes.size())
 	for id: StringName in scenes:
 		var placed: Array[Vector3] = []
 		var mob := pool.try_spawn(scenes[id], Vector3(300.0, 1.0, 300.0), self, id == &"tvar", Vector3.INF, placed) as BaseMonster

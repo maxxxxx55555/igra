@@ -5,7 +5,7 @@
 //   detail   : 0 one or two taps and no noise (Low), 1 adds relief, water and dirt, 2 adds the second cuts of the scans.
 //   surface  : 1 for the paving and the kerbs.   paint : 1 for the lane dashes.   district_road : the asphalt. None of them: a yard.
 //   lamp_*   : written by scripts/world/lamp_ground.gd. All of it is zero without power, so DARK stays lit by real lights only.
-// Texture taps a pixel, with the lamps on: asphalt 6 / 5 / 2 (High / Medium / Low), paving 4 / 3 / 2, yard 3 / 3 / 2, paint 1.
+// Texture taps a pixel, with the lamps on: asphalt 7 / 5 / 2 (High / Medium / Low), paving 4 / 3 / 2, yard 3 / 3 / 2, paint 1.
 shader_type spatial;
 
 global uniform bool mobile_fast;
@@ -27,6 +27,7 @@ uniform vec3 tint_color : source_color = vec3(0.74);
 uniform vec3 paving_tint : source_color = vec3(0.24, 0.26, 0.27);
 
 #include "res://assets/env/rain_film.gdshaderinc"
+#include "res://assets/shaders/micro_detail.gdshaderinc"
 uniform float rain_amount = 0.0;
 uniform float wetness = 0.18;
 uniform float world_puddle_scale = 0.048;
@@ -179,9 +180,8 @@ void fragment() {
 		// leans its own way, which breaks up the reflection of a lamp.
 		vec2 laid = (fract(dice * 13.0) - 0.5) * (1.0 - smoothstep(0.05, 0.18, span));
 		stone *= 1.0 + 0.17 * laid.x;
-		if (detail > 1.5) {
-			relief += 0.8 * (texture(normal_tex, slab_uv * 3.3 + vec2(0.37, 0.19)).rg * 2.0 - 1.0);
-		}
+		vec3 grit = micro_detail(slab_uv * 10.0, dx * 10.0, dy * 10.0, VERTEX.z);
+		relief += 0.75 * grit.xy;
 		// Street dirt creeps in from the gutter and from the foot of the walls,
 		// never in a ruled line, and cakes on the risers. A kerb is worn black
 		// along both its arrises.
@@ -205,7 +205,7 @@ void fragment() {
 		float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 		edge *= edge;
 		gloss = wet_roughness + 0.12 * edge;
-		ROUGHNESS = mix(mix(dry, 0.60, soak), gloss, film);
+		ROUGHNESS = mix(mix(dry, 0.60, soak) + grit.z, gloss, film);
 		SPECULAR = mix(mix(concrete_specular, 0.24 - 0.05 * edge, soak), 0.42 - 0.10 * edge, film) * mix(0.35, 1.0, face);
 		// Grit bites close up and is averaged away before it can sparkle.
 		float bite = mix(1.9, 0.30, smoothstep(0.008, 0.060, span)) * (1.0 - 0.45 * film);
@@ -257,6 +257,11 @@ void fragment() {
 		ROUGHNESS = mix(mix(rough, 0.50, 0.75 * sheen), wet_rough, water);
 		SPECULAR = mix(mix(0.18, 0.34, sheen), 0.54, water);
 		vec3 bump = texture(normal_tex, uv).rgb;
+		// Grit stands in the tar between the stones of the scan, and drowns with them.
+		vec2 fine_uv = v_xz * 5.0;
+		vec3 grit = micro_detail(fine_uv, dFdx(fine_uv), dFdy(fine_uv), VERTEX.z) * (1.0 - 0.85 * water);
+		bump.xy = clamp(bump.xy + 0.70 * grit.xy, vec2(0.0), vec2(1.0));
+		ROUGHNESS += grit.z;
 		NORMAL_MAP = bump;
 		// A grazing footprint averages aggregate peaks that the normal map can
 		// no longer resolve. Widen the highlight rather than bleaching the road.

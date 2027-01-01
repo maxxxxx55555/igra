@@ -29,6 +29,9 @@ func begin(district_id: StringName) -> void:
 	_district = district_id
 	_block_index = 0
 	_bay_index = 0
+	# Where the doors are, for what waits at them (scripts/enemies/starukha_3d.gd).
+	add_to_group(&"doorways")
+	set_meta(&"spots", [])
 
 ## Return the entry's horizontal interval so the caller can leave windows clear.
 func add_block(frame: Transform3D, size: Vector3) -> Vector2:
@@ -80,6 +83,7 @@ func add_block(frame: Transform3D, size: Vector3) -> Vector2:
 # Outer reveals shade the actual door plane. Kickplates and the two
 # pressed jambs share the existing recess and frame batches.
 func _doorway(door: Transform3D, width: float, height: float) -> void:
+	(get_meta(&"spots", []) as Array).append(door)
 	# Sit ahead of the existing base course (0.18 m) but behind the entry jambs.
 	_box(_recesses, door, Vector3(0.0, height * 0.5, 0.24), Vector3(width, height, 0.08))
 	for side: float in [-1.0, 1.0]:

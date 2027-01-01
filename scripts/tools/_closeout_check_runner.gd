@@ -986,11 +986,13 @@ const GDD_ROSTER: Dictionary = {
 	"shadow_3d": [30.0, 15.0], "crawler_3d": [50.0, 20.0], "watcher_3d": [80.0, 12.0], "hunter_3d": [120.0, 35.0],
 	"destroyer_3d": [200.0, 25.0], "sharpshooter_3d": [60.0, 50.0], "brute_3d": [350.0, 30.0], "burner_3d": [90.0, 15.0],
 	"rotter_3d": [140.0, 10.0], "hound_3d": [40.0, 18.0], "tvar_3d": [1200.0, 40.0], "boss_architect_3d": [800.0, 40.0],
+	"starukha_3d": [60.0, 16.0],
 }
 ## GDD 6.2 speed column: a multiple of the player's walk. The roster's own figures are rounded, so 0.45 m/s is the margin.
 const GDD_SPEED: Dictionary = {
 	"shadow_3d": 1.2, "crawler_3d": 1.5, "watcher_3d": 1.0, "hunter_3d": 0.9, "destroyer_3d": 0.7, "sharpshooter_3d": 0.6,
 	"brute_3d": 0.5, "burner_3d": 1.0, "rotter_3d": 0.4, "hound_3d": 1.8, "tvar_3d": 1.0, "boss_architect_3d": 1.1,
+	"starukha_3d": 1.5,
 }
 const SPEED_MARGIN: float = 0.45
 const LOOT_ROLLS: int = 600

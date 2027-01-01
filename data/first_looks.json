@@ -3,6 +3,8 @@
 [0, "res://assets/shaders/soviet_road.gdshader"],
 [1, "res://assets/shaders/soviet_facade.gdshader"],
 [0, "res://assets/shaders/monster_sculpt.gdshader"],
+[0, "res://assets/shaders/prop_detail.gdshader"],
+[1, "res://assets/shaders/prop_detail.gdshader"],
 [0, "res://assets/shaders/viewmodel_glove.gdshader"],
 [0, "res://assets/shaders/landmark_body.gdshader"],
 [1, "res://assets/shaders/soviet_window.gdshader"],

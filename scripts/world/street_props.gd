@@ -1190,8 +1190,8 @@ func _build_groves() -> void:
 	alder_mat.uv1_triplanar = false
 	alder_mat.uv1_scale = Vector3.ONE
 	alder_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	_build_one_multimesh(windward, _TreeMeshes.birch(1), birch_mat, "TreeTrunksBatched")
-	_build_one_multimesh(leeward, _TreeMeshes.alder(1), alder_mat, "ParkOak")
+	_build_one_multimesh(windward, _TreeMeshes.birch(1), pbr_sets.detailed(birch_mat, "photo_birch_bark"), "TreeTrunksBatched")
+	_build_one_multimesh(leeward, _TreeMeshes.alder(1), pbr_sets.detailed(alder_mat, "photo_alder_bark"), "ParkOak")
 
 
 func _bollard_tint() -> Color:

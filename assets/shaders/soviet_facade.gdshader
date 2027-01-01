@@ -11,6 +11,7 @@ uniform float detail : hint_range(0.0, 2.0) = 2.0;
 uniform sampler2D masonry_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D masonry_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D masonry_roughness : hint_default_white, filter_linear_mipmap, repeat_enable;
+#include "res://assets/shaders/micro_detail.gdshaderinc"
 uniform float masonry_repeat = 0.34;
 uniform float panel_joint : hint_range(0.0, 1.0) = 0.85;
 uniform float limewash : hint_range(0.0, 1.0) = 0.28;
@@ -370,13 +371,14 @@ void fragment() {
 			}
 			vec2 slope = clamp(joint * 25.0, vec2(-1.0), vec2(1.0));
 			slope *= 1.0 - smoothstep(vec2(0.018), vec2(0.058 + aa), abs(joint));
-			NORMAL_MAP.xy = clamp(NORMAL_MAP.xy - 0.12 * slope * calm * panel_joint * (1.0 - roof) * step(coat, 0.5), vec2(0.0), vec2(1.0));
+			vec3 sand = micro_detail(tuv * 12.0, dx * 12.0, dy * 12.0, VERTEX.z);
+			NORMAL_MAP.xy = clamp(NORMAL_MAP.xy + 0.60 * sand.xy - 0.12 * slope * calm * panel_joint * (1.0 - roof) * step(coat, 0.5), vec2(0.0), vec2(1.0));
 			float dry = min(0.98, 0.69 + 0.31 * r_tex);
 			float stone = mix(dry, 0.40 + 0.18 * r_tex, ground_damp);
 			stone = clamp(stone + 0.13 * (pore - 0.5) + 0.09 * seam * calm, 0.36, 0.98);
 			// A lamp or a torch finds the wet streaks on a wall before the wall.
 			stone = mix(stone, 0.36, 0.70 * run);
-			ROUGHNESS = mix(0.94, stone, relief * (1.0 - flake));
+			ROUGHNESS = clamp(mix(0.94, stone, relief * (1.0 - flake)) + sand.z, 0.30, 1.0);
 		}
 		SPECULAR = mix(0.09, 0.32, max(ground_damp, run)) * (1.0 - flake) * relief;
 	}

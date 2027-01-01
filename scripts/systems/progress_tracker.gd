@@ -64,7 +64,7 @@ var _crafted: Dictionary = {}
 ## kill of a monster kind, artifact, and for each district entered, lit and saved: photo_total() >= 200 in all.
 const PHOTO_DIR: String = "user://photos/"
 const PHOTO_SIZE := Vector2i(128, 72)
-const CREATURE_IDS: Array[String] = ["shadow", "crawler", "watcher", "hunter", "destroyer", "sharpshooter", "brute", "burner", "rotter", "hound", "tvar", "boss"]
+const CREATURE_IDS: Array[String] = ["shadow", "crawler", "watcher", "hunter", "destroyer", "sharpshooter", "brute", "burner", "rotter", "hound", "tvar", "boss", "starukha"]
 const ARTIFACT_ITEMS: Array[String] = ["ancient_key", "scope_lens", "serum", "radio_part"]
 const PHOTO_MILESTONES: Dictionary = {50: "ach_09", 100: "ach_10", 200: "ach_17"}
 ## GDD 24.6, the statistics screen: counters beside kills and time. Saved with the run.

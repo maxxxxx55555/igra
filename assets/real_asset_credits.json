@@ -2143,6 +2143,27 @@
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/warfork-cc0/sounds/world/ft_step_met2.ogg",
     "source_sha256": "d693e087cdf560b97a5679d93dd1c693de47eb5ea244095a80d68e96e4045ad9"
   },
+  "assets/audio/sfx/mon_starukha_drag.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original procedural SFX (100% cleared)",
+    "modifications": "Cycle 57 starukha: wet fabric dragged over asphalt with a fingernail scrape; synthesised, mono 48 kHz Ogg Vorbis 64k (-3.5 dBFS peak).",
+    "sha256": "45a107840f6f68528430f85204d7b27c6192aed8b0550711a3c176ff6d9a8a2a",
+    "source": "tools/audio/build_starukha_sfx.py"
+  },
+  "assets/audio/sfx/mon_starukha_hit.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original procedural SFX (100% cleared)",
+    "modifications": "Cycle 57 starukha: pained hiss; synthesised, mono 48 kHz Ogg Vorbis 64k (-3.5 dBFS peak).",
+    "sha256": "28baf9afdb78bc6743965de6cc871f992a469c409e64a6d36b090a3ece825b8c",
+    "source": "tools/audio/build_starukha_sfx.py"
+  },
+  "assets/audio/sfx/mon_starukha_tell.ogg": {
+    "author": "Last Streetlight project",
+    "license": "Project original procedural SFX (100% cleared)",
+    "modifications": "Cycle 57 starukha: dry rasping whisper and chatter, the warning before the chase; synthesised, mono 48 kHz Ogg Vorbis 64k (-3.5 dBFS peak).",
+    "sha256": "46cd7a719e874c67759a95fc79c9ae4f3b2a1867881b3b0bda3da405a952816d",
+    "source": "tools/audio/build_starukha_sfx.py"
+  },
   "assets/audio/sfx/mon_tvar_attack.ogg": {
     "accent": {
       "author": "100-CC0-wood-metal-SFX (CC0 archive)",
@@ -3182,6 +3203,13 @@
     "source": "https://raw.githubusercontent.com/lavenderdotpet/CC0-Public-Domain-Sounds/f2b6264f9ab89fabc266914c3654685d68c5a39b/kenney_impactsounds/Audio/impactBell_heavy_000.ogg",
     "source_sha256": "94b8bb5f2d43ab65e4bcc32b28562416e9bc2c51d9fd4be1e333660ee52f977f"
   },
+  "assets/models/monsters/starukha.glb": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 57. Skinned low-poly old woman without legs, sculpted by script and exported from Blender 5.3.1.",
+    "sha256": "610e3378eaa96ca3e0c045353d111aac98c2aebc57edff1bae25c4a91c15e8bc",
+    "source": "tools/blender/build_starukha_monster.py"
+  },
   "assets/models/period_1980s/fuel_pump_1980s.glb": {
     "author": "Last Streetlight project",
     "license": "Project original (no separate license documented)",
@@ -3426,6 +3454,34 @@
     "source": "https://polyhaven.com/a/metal_trash_can",
     "source_sha256": "c4ea47fac37660850c2753d5192e78c4987c1155d0736ff96ce154399e4b9ced"
   },
+  "assets/textures/pbr/detail_asphalt_grit_normal.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 57. Seamless 256 px micro-detail normal baked in Blender 5.3.1 Cycles from procedural relief.",
+    "sha256": "9597ddb352afd26cc9130cb45f00dff6ddebfc930fec4cf1ef2694a0166279a7",
+    "source": "tools/blender/bake_micro_details.py"
+  },
+  "assets/textures/pbr/detail_plaster_brick_normal.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 57. Seamless 256 px micro-detail normal baked in Blender 5.3.1 Cycles from procedural relief.",
+    "sha256": "8c22e13f2ff7aa0bc0f46d3242e8074e244942fbf15f36de5ba7fc168abaae89",
+    "source": "tools/blender/bake_micro_details.py"
+  },
+  "assets/textures/pbr/detail_skin_cloth_normal.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 57. Seamless 256 px micro-detail normal baked in Blender 5.3.1 Cycles from procedural relief.",
+    "sha256": "0a67dd5502b4d7f2c33aa2496662594fd74c1a13f94590641dc04820dcef3139",
+    "source": "tools/blender/bake_micro_details.py"
+  },
+  "assets/textures/pbr/detail_wood_bark_normal.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 57. Seamless 256 px micro-detail normal baked in Blender 5.3.1 Cycles from procedural relief.",
+    "sha256": "0dd30fffbd862e81df6dc83d98a04b018e61e0286b2c83eb9f09a8352ca0ed4e",
+    "source": "tools/blender/bake_micro_details.py"
+  },
   "assets/textures/pbr/photo_alder_bark_albedo.webp": {
     "author": "Last Streetlight project",
     "license": "Project original (no separate license documented)",
@@ -3656,5 +3712,33 @@
     "modifications": "Cycle 56. Seamless orm map baked in Blender 5.3.1 Cycles from modelled geometry; no photograph is used.",
     "sha256": "81081cd471ebc7f40abec67ed0d1dbec860568a3ae41970ef08c7747bb085a7c",
     "source": "tools/blender/bake_tileable_pbr_1980s.py"
+  },
+  "assets/textures/pbr/starukha_albedo.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 57. Albedo map baked in Blender 5.3.1 Cycles from the high-poly sculpt.",
+    "sha256": "dcd22d49c6da0462342063c356aa5c67714da8af9ac99935e26483ef0d4b9179",
+    "source": "tools/blender/build_starukha_monster.py"
+  },
+  "assets/textures/pbr/starukha_normal.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 57. OpenGL tangent normal map baked in Blender 5.3.1 Cycles from the high-poly sculpt.",
+    "sha256": "434daa52d8ac929800799d8a8d42c5b23785659b7d2e192009821a84d8cbdcdd",
+    "source": "tools/blender/build_starukha_monster.py"
+  },
+  "assets/textures/pbr/starukha_orm.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 57. Occlusion, roughness and metallic map baked in Blender 5.3.1 Cycles from the high-poly sculpt.",
+    "sha256": "95eb5d1df2ed42a4581c0cab566010fd9726625e1650a27c841e6106af07be8d",
+    "source": "tools/blender/build_starukha_monster.py"
+  },
+  "assets/textures/portraits_v2/starukha_full_512x768.webp": {
+    "author": "Last Streetlight project",
+    "license": "Project original (no separate license documented)",
+    "modifications": "Cycle 57. Bestiary portrait, a render of the game's own model.",
+    "sha256": "511503c1ace9ce8a7939e853f9d2dfb0b8974e141993e1a30d76b308c6f3ba37",
+    "source": "scenes/enemies/starukha_3d.tscn"
   }
 }

@@ -36,7 +36,6 @@ var _sconce_mat: StandardMaterial3D
 var _mist_mm: MultiMeshInstance3D
 var _mist_mat: ShaderMaterial
 var _booth_pos := Vector3.INF
-var _bark_mats: Array[StandardMaterial3D] = []
 
 
 func build(district_id: StringName, ground: Variant, sb: Node, clear: Array[Vector2], shadows: MultiMeshInstance3D) -> void:
@@ -70,7 +69,7 @@ func build(district_id: StringName, ground: Variant, sb: Node, clear: Array[Vect
 	_gather_woodland(rng, arrival, booth_at, ground, roads, walk_pad, clear, birch_xforms, alder_xforms, root_spots, leaf_xforms)
 
 	if not birch_xforms.is_empty():
-		_add_tree_mm("BirchGroveMM", _TreeMeshes.birch(0), _bark_mat("photo_birch_bark", Color(0.92, 0.90, 0.87), 0.88), birch_xforms, 0.15)
+		_add_tree_mm("BirchGroveMM", _TreeMeshes.birch(0), _bark_mat("photo_birch_bark", Color(0.72, 0.70, 0.67), 0.88), birch_xforms, 0.15)
 	if not alder_xforms.is_empty():
 		_add_tree_mm("AlderGroveMM", _TreeMeshes.alder(0), _bark_mat("photo_alder_bark", Color(0.84, 0.82, 0.80), 0.90), alder_xforms, 0.19)
 	if shadows != null and not root_spots.is_empty():
@@ -108,15 +107,6 @@ func _exit_tree() -> void:
 func _on_setting(key: String, _value: Variant) -> void:
 	if key in ["graphics_tier", "reduce_ui_motion"]:
 		_apply_mist(PowerGrid.get_stage(_district_id))
-	if key == "graphics_tier":
-		_apply_bark_parallax()
-
-
-func _apply_bark_parallax() -> void:
-	var allow := _PBR.allow_parallax()
-	for m in _bark_mats:
-		if is_instance_valid(m):
-			m.heightmap_enabled = allow and m.heightmap_texture != null
 
 
 func _on_stage_changed(id: StringName, stage: int) -> void:
@@ -197,7 +187,7 @@ func _find_booth_site(arrival: Vector3, ground: Variant, roads: Array[Rect2], wa
 	return Vector3.INF
 
 
-func _pbr_mat(pbr_set: String, tint: Color, fallback_rough: float, metal := 0.0) -> StandardMaterial3D:
+func _pbr_mat(pbr_set: String, tint: Color, fallback_rough: float, metal := 0.0) -> Material:
 	var m := StandardMaterial3D.new()
 	_PBR.apply(m, pbr_set)
 	m.albedo_color = tint
@@ -206,7 +196,7 @@ func _pbr_mat(pbr_set: String, tint: Color, fallback_rough: float, metal := 0.0)
 	if m.metallic_texture == null:
 		m.metallic = metal
 	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED if fallback_rough > 0.80 else BaseMaterial3D.SPECULAR_SCHLICK_GGX
-	return m
+	return _PBR.detailed(m, pbr_set)
 
 
 func _overlaps_existing_crates(at: Vector3) -> bool:
@@ -521,7 +511,7 @@ func _gather_woodland(
 			leaves.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(lf, 1.0, lf)), Vector3(cand.x, cand.y + 0.015, cand.z)))
 
 
-func _bark_mat(pbr_set: String, tint: Color, rough: float) -> StandardMaterial3D:
+func _bark_mat(pbr_set: String, tint: Color, rough: float) -> Material:
 	var m := StandardMaterial3D.new()
 	_PBR.apply(m, pbr_set)
 	m.albedo_color = tint
@@ -531,8 +521,7 @@ func _bark_mat(pbr_set: String, tint: Color, rough: float) -> StandardMaterial3D
 	m.uv1_triplanar = false
 	m.uv1_scale = Vector3(1.0, 1.0, 1.0)
 	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	_bark_mats.append(m)
-	return m
+	return _PBR.detailed(m, pbr_set)
 
 
 func _add_tree_mm(node_name: String, mesh: Mesh, mat: Material, xforms: Array[Transform3D], trunk_radius: float) -> void:

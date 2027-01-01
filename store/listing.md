@@ -38,7 +38,7 @@ Listen before you cross a street. Crouch to move quietly, hide from patrols and 
 
 Restore power to reveal streets on the minimap and district blueprint. Scavenge materials, craft supplies and upgrade your flashlight at the workbench. A 5-layer adaptive score shifts with the danger around you.
 
-Encounter 12 enemy types, including the Architect. Earn district medals, discover 5 endings and return in New Game+. Work toward 31 achievements and choose from 30 daily challenges over time.
+Encounter 13 enemy types, including the Architect. Earn district medals, discover 5 endings and return in New Game+. Work toward 31 achievements and choose from 30 daily challenges over time.
 
 Play solo offline in 2 fully localized languages: English and Russian. Progress is saved on your device. A map supply bonus is available every 12 hours. On Android, optional rewarded ads can earn coins when available online. The 4 optional Google Play purchases offer reserve coins, removal of optional ad prompts or supporter perks. No purchase or ad is required to play the campaign.
 ```
@@ -54,7 +54,7 @@ Last Streetlight — хоррор от первого лица в постсов
 
 Верните электричество, чтобы улицы появились на мини-карте и плане района. Собирайте материалы, создавайте припасы и улучшайте фонарь на верстаке. Многослойная музыка (5 слоёв) меняется при приближении опасности.
 
-Встретьте 12 типов врагов, включая Архитектора. Зарабатывайте медали за прохождение районов, откройте 5 концовок и вернитесь в режиме «Новая игра+». В игре 31 достижение и 30 вариантов ежедневных испытаний.
+Встретьте 13 типов врагов, включая Архитектора. Зарабатывайте медали за прохождение районов, откройте 5 концовок и вернитесь в режиме «Новая игра+». В игре 31 достижение и 30 вариантов ежедневных испытаний.
 
 Одиночная игра работает без интернета. На выбор 2 языка: русский и английский. Сохранения хранятся на устройстве. Раз в 12 часов на карте можно забрать припасы. На Android при наличии интернета можно получить монеты за просмотр необязательной рекламы с наградой. В Google Play доступны 4 необязательные покупки: запас монет, отключение предложений рекламы и бонусы покровителя. Для прохождения кампании покупки и просмотр рекламы не нужны.
 ```
@@ -67,14 +67,14 @@ Last Streetlight — хоррор от первого лица в постсов
 - Listen, hide and fight your way through 11 districts.
 - Restore streetlights and reveal routes on the map.
 - Scavenge supplies, craft at the workbench and upgrade your flashlight.
-- Encounter 12 enemy types; discover 5 endings and New Game+.
+- Encounter 13 enemy types; discover 5 endings and New Game+.
 - Play the solo campaign offline in English or Russian.
 
 ### RU
 - Исследуйте 11 районов: прислушивайтесь, прячьтесь и сражайтесь.
 - Зажигайте фонари и открывайте маршруты на карте.
 - Ищите припасы, создавайте предметы на верстаке и улучшайте фонарь.
-- Встретьте 12 типов врагов, откройте 5 концовок и «Новую игру+».
+- Встретьте 13 типов врагов, откройте 5 концовок и «Новую игру+».
 - Проходите одиночную кампанию без интернета на русском или английском.
 
 ---

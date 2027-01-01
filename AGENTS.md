@@ -16,7 +16,7 @@ Passing tests never establishes visual acceptance. Compare 1920x1080 renders wit
 
 ## 5. Hard technical invariants
 - Keep D1's internal ID `suburbs` for the forest-outskirts opening.
-- Require `DARK_0px = 0/360,000` for 12/12 monsters.
+- Require `DARK_0px = 0/360,000` for 13/13 monsters.
 - Keep simultaneous voices <= 24 and passing curbs at 60/60.
 - Keep desktop p95 <= 20.0 ms.
 - Require exit code 0 from `python tools/lint_changed.py`.

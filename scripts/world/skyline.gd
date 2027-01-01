@@ -580,6 +580,7 @@ func _add_multimesh(node_name: String, mesh: Mesh, xforms: Array[Transform3D], t
 	else:
 		_facade_mat = ShaderMaterial.new()
 		_facade_mat.shader = _FACADE
+		_facade_mat.set_shader_parameter(&"detail_normal", preload("res://assets/textures/pbr/detail_plaster_brick_normal.webp"))
 		var hue := Vector3.ONE.lerp(Vector3(glow.r, glow.g, glow.b) / maxf(glow.r, maxf(glow.g, glow.b)), _glow_hue(glow))
 		_facade_mat.set_shader_parameter("glow", hue / ((hue.x + hue.y + hue.z) / 3.0))
 		var fabric: Array = FABRIC.get(_district_id, FABRIC[&"residential"])

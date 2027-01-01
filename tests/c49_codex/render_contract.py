@@ -12,11 +12,13 @@ class RenderContract(unittest.TestCase):
         self.assertNotIn("smoothstep", include)
 
     def test_mobile_paths(self):
-        for shader in ("soviet_road", "soviet_facade", "height_fog_card", "monster_sculpt", "wet_asphalt"):
+        micro = Path("assets/shaders/micro_detail.gdshaderinc").read_text(encoding="utf8")
+        self.assertIn("mobile_fast ? 0.0", micro)
+        for shader in ("soviet_road", "soviet_facade", "height_fog_card", "monster_sculpt", "wet_asphalt", "prop_detail"):
             code = Path(f"assets/shaders/{shader}.gdshader").read_text(encoding="utf8")
             self.assertGreaterEqual(code.count("mobile_fast"), 2, shader)
             if shader == "soviet_road":
-                self.assertLessEqual(code.count("texture(") + code.count("textureGrad("), 14)
+                self.assertLessEqual((code + micro).count("texture(") + (code + micro).count("textureGrad("), 14)
 
 
 if __name__ == "__main__":

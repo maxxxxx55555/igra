@@ -12,6 +12,7 @@ const _DATA: Array = [
 	preload("res://data/monsters/monster_rotter.tres"),
 	preload("res://data/monsters/monster_hound.tres"),
 	preload("res://data/monsters/monster_tvar.tres"),
+	preload("res://data/monsters/monster_starukha.tres"),
 ]
 var _by_id: Dictionary = {}
 var _unlocked: Dictionary = {}

@@ -51,6 +51,15 @@ const AI_TO_ROSTER := {
 		"resistances": {DamageType.BULLET: 0.8, DamageType.SLASH: 0.8, DamageType.BLUNT: 1.5, DamageType.FIRE: 1.0, DamageType.ELECTRIC: 1.0, DamageType.POISON: 1.0},
 		"speed": 1.2, "attack_range": 1.8, "detect_range": 5.0,
 	},
+	# The legless one: waits without a move, then hauls herself along on her hands. Her speed is that of the haul; with the rests between
+	# them she gains a little on a walk and loses to a run.
+	&"starukha": {
+		"name": "ENEMY_STARUKHA", "hp": 60, "damage": 16, "armor": 0,
+		"weak_spot": "head", "behaviors": [Behavior.CHASE],
+		"inflicts": [Status.SLOW],
+		"resistances": {DamageType.BULLET: 1.0, DamageType.SLASH: 1.0, DamageType.BLUNT: 1.2, DamageType.FIRE: 1.2, DamageType.ELECTRIC: 1.0, DamageType.POISON: 0.8},
+		"speed": 4.5, "attack_range": 1.5, "detect_range": 11.0,
+	},
 	&"spitter": {
 		"name": "ENEMY_SPITTER", "hp": 140, "damage": 10, "armor": 5,
 		"weak_spot": "head", "behaviors": [Behavior.COVER],

@@ -7,6 +7,7 @@ const _Looks := preload("res://scripts/enemies/monster_looks.gd")
 const _Shapes := preload("res://scripts/art/monster_meshes.gd")
 const _B10 := preload("res://scripts/art/b10_assets.gd")
 const _SKIN := preload("res://assets/shaders/monster_sculpt.gdshader")
+const _PORES := preload("res://assets/textures/pbr/detail_skin_cloth_normal.webp")
 const _LampGround := preload("res://scripts/world/lamp_ground.gd")
 const WINDUP: float = 0.4
 const MIN_CUE_MS := 400
@@ -234,12 +235,7 @@ func _bind_sculpt(host: Node3D, id: StringName) -> void:
 	_hide.set_shader_parameter(&"relief", kit["relief"])
 	_hide.set_shader_parameter(&"relief_span", kit["span"])
 	_LampGround.shine_on(_hide)
-	for level: StringName in [&"warn", &"wound", &"ember", &"moon"]:
-		_hide.set_shader_parameter(level, 0.0)
-	var finish: Dictionary = _Looks.HIDES.get(id, {})
-	for key: String in finish:
-		if key != "ember" and key != "moon":
-			_hide.set_shader_parameter(key, finish[key])
+	_finish_hide(id)
 	_far_rig = Skeleton3D.new()
 	_far_rig.name = "SculptSkeleton"
 	for i in joint:
@@ -253,6 +249,16 @@ func _bind_sculpt(host: Node3D, id: StringName) -> void:
 	_root.add_child(_far_rig)
 	_wear(host, skin, _hide)
 	sync_blackout_now()
+
+
+func _finish_hide(id: StringName) -> void:
+	_hide.set_shader_parameter(&"detail_normal", _PORES)
+	for level: StringName in [&"warn", &"wound", &"ember", &"moon"]:
+		_hide.set_shader_parameter(level, 0.0)
+	var finish: Dictionary = _Looks.HIDES.get(id, {})
+	for key: String in finish:
+		if key != "ember" and key != "moon":
+			_hide.set_shader_parameter(key, finish[key])
 
 
 # One draw for all moving anatomy, one optional eye reflection. Source nodes

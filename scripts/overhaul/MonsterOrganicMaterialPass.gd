@@ -17,6 +17,7 @@ const FINISH := {
 	&"rotter": [Color("#a8a093"), 0.72, 1.30],
 	&"crawler": [Color("#74958d"), 0.78, 1.75],
 	&"hound": [Color("#9c796e"), 0.76, 1.80],
+	&"starukha": [Color("#8c8378"), 0.72, 1.50],
 	&"hunter": [Color("#748391"), 0.74, 1.56],
 	&"brute": [Color("#aaa194"), 0.89, 1.15],
 	&"shadow": [Color("#465064"), 0.52, 1.20],

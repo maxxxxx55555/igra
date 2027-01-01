@@ -62,7 +62,7 @@ static func _built(r: Node) -> bool:
 			var data: Resource = load("res://data/monsters/" + file)
 			if not looks.LOOKS.has(data.get("id")):
 				no_row.append(file)
-	r._ok(rows == 12 and no_row.is_empty(), "ANIM1 every id of data/monsters (%d) has a gait row (without: %s)" % [rows, no_row])
+	r._ok(rows == 13 and no_row.is_empty(), "ANIM1 every id of data/monsters (%d) has a gait row (without: %s)" % [rows, no_row])
 	return missing.is_empty() and no_row.is_empty()
 
 static func _gait(r: Node) -> void:

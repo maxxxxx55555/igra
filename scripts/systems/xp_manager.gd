@@ -47,6 +47,7 @@ func _on_enemy_killed(monster_id: StringName) -> void:
 		"crawler": 15,
 		"rotter": 15,
 		"hound": 18,
+		"starukha": 18,
 		"watcher": 20,
 		"hunter": 30,
 		"burner": 30,

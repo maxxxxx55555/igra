@@ -1,13 +1,14 @@
 extends "res://scripts/tools/_look_frames_runner.gd"
-## Monster line-up (session 36, art pass 2): the twelve monsters in the lamplight of the suburbs' street, four to a frame at 4.5 m, the boss among them, each frame dark and then with the flashlight on, every monster
+## Monster line-up (session 36, art pass 2): the thirteen monsters in the lamplight of the suburbs' street, four to a frame at 4.5 m, the boss among them, each frame dark and then with the flashlight on, every monster
 ## in the peak of its stride and turned to the camera. Their AI and physics are off, so nothing moves while the frame is taken.
 ## Windowed: TLS_FRAMES_HASH=<label> tools/qa_sim/guarded_windowed res://scenes/tools/monster_frames_scene.tscn 300
-## Frames -> .qa_logs/frames/monsters_<a|b|c>[_lit]_<label>_<UTC>.png. A saved frame proves nothing until it is read.
+## Frames -> .qa_logs/frames/monsters_<a|b|c|d>[_lit]_<label>_<UTC>.png. A saved frame proves nothing until it is read.
 
 const BATCHES: Array = [
 	["rotter", "hound", "crawler", "hunter"],
 	["brute", "tvar", "destroyer", "burner"],
 	["shadow", "watcher", "sharpshooter", "boss_architect"],
+	["starukha"],
 ]
 const GAP: float = 1.9
 ## 4.5 m from the line-up, the eyes a little above the monsters' waists.
@@ -35,11 +36,13 @@ func _run() -> void:
 		for i in (BATCHES[batch] as Array).size():
 			row.append(_stand(BATCHES[batch][i], base + fwd * 4.5 + right * (i - 1.5) * GAP, atan2(fwd.x, fwd.z)))
 		await get_tree().create_timer(1.0).timeout
-		await _both("monsters_" + "abc"[batch])
+		await _both("monsters_" + "abcd"[batch])
 		for monster in row:
-			monster.queue_free()
+			if is_instance_valid(monster):
+				monster.queue_free()
 	print("[lframes] DONE hash=%s" % _hash)
-	get_tree().quit(0)
+	if is_inside_tree():
+		get_tree().quit(0)
 
 ## The frame at the size of the window (the parent shrinks it to 960 x 540): a shape is judged by its detail.
 func _frame(state: String) -> void:

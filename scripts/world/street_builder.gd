@@ -56,6 +56,7 @@ const W2_ASPHALT_ALBEDO := "res://assets/textures/wave2/wet_asphalt_albedo.png"
 const W2_ASPHALT_NORMAL := "res://assets/textures/wave2/wet_asphalt_normal.png"
 const _DAMAGE_DECAL := preload("res://assets/shaders/road_damage_decal.gdshader")
 const _ROAD := preload("res://assets/shaders/soviet_road.gdshader")
+const _GRIT := preload("res://assets/textures/pbr/detail_asphalt_grit_normal.webp")
 const _CANON_PUDDLE_MASK := "res://assets/textures/menu_canon_pbr/menu_asphalt_puddle_mask.webp"
 const _V2_PUDDLE_MASK := "res://assets/textures/visual_v2/asphalt_puddle_mask_v2.webp"
 ## A lane dash: 1.2 m of paint every 2 m (lane_mark_spacing), 16 cm wide.
@@ -295,6 +296,7 @@ func _set_detail(key: String = "graphics_tier", _value: Variant = null) -> void:
 		var detail := float(clampi(int(SettingsManager.get_setting("graphics_tier", 2)), 0, 2))
 		for mat: ShaderMaterial in _surfaces:
 			mat.set_shader_parameter("detail", detail)
+			mat.set_shader_parameter(&"detail_normal", _GRIT)
 		if _damage_mm != null:
 			_damage_mm.visible = detail >= 2.0 and district_id != &"park"
 

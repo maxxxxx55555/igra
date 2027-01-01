@@ -1,5 +1,5 @@
 extends RefCounted
-## Look and gait of the twelve monsters (the ids of data/monsters/*.tres). Metres, y up from the feet, forward is -Z; monster_rig.gd builds and moves it.
+## Look and gait of the thirteen monsters (the ids of data/monsters/*.tres). Metres, y up from the feet, forward is -Z; monster_rig.gd builds and moves it.
 ## body, head: [shape, a, b, c, centre y, centre z]; cyl = top radius, bottom radius, height; box = width, height, depth; sph = radius.
 ## legs, arms: [count, thickness, length, spread x, joint y, joint z]; four legs stand at z = -joint z and +joint z (a quadruped), two at 0.
 ## form: optional, read by scripts/art/monster_meshes.gd (shoulder, pelvis, depth, waist, belly, hunch, plates of a torso; loin, chest, abdomen, arch of a quadruped; jaw, eye, faceless of a head; arm_bend, leg_bend, claw, fist of the limbs; cloak, hem of a funnel body).
@@ -43,6 +43,10 @@ const LOOKS: Dictionary = {
 	&"boss": {"tint": Color(0.03, 0.03, 0.05), "form": {"ribs": 3, "vertebrae": 5, "cant": -0.08, "cut": &"crown", "shoulder": 1.45, "depth": 0.55, "waist": 0.7, "arm_bend": 0.25, "claw": 0.22, "leg_bend": 0.2, "jaw": 0.0, "faceless": 1}, "body": ["cyl", 0.42, 0.55, 1.4, 1.7, 0.0], "head": ["sph", 0.3, 0.0, 0.0, 2.53, -0.17],
 		"legs": [2, 0.3, 1.0, 0.3, 1.0, 0.0], "arms": [2, 0.16, 1.70, 0.68, 2.34, -0.06],
 		"gait": {"s": 2.6, "kl": 0.5, "ka": 0.4, "roll": 0.08, "bob": 0.03}},
+	# Sculpted whole (scripts/enemies/starukha_rig.gd): what stands here is the pivots that aim, the weak spot and the gait need.
+	&"starukha": {"tint": Color(0.08, 0.07, 0.06), "form": {"ribs": 0, "vertebrae": 0, "cant": 0.0, "cut": &"none"}, "body": ["cyl", 0.16, 0.18, 0.36, 0.42, 0.0], "head": ["sph", 0.12, 0.0, 0.0, 0.63, -0.40],
+		"legs": [0, 0.0, 0.0, 0.0, 0.0, 0.0], "arms": [0, 0.0, 0.70, 0.0, 0.0, 0.0],
+		"gait": {"s": 1.2}},
 }
 
 const DEFAULT_GAIT: Dictionary = {"s": 1.6, "kl": 1.0, "ka": 0.5, "pitch": 0.0, "roll": 0.0, "list": 0.0, "bob": 0.02, "jit": 0.0, "asym": 1.0, "hold": 0.0, "air": 0.0, "rest": 0.0, "stagger": 0.0}
@@ -52,6 +56,7 @@ const DEFAULT_GAIT: Dictionary = {"s": 1.6, "kl": 1.0, "ka": 0.5, "pitch": 0.0, 
 const SCULPT := {
 	&"rotter": Vector4(-0.73, 0.78, -0.38, 0.12),
 	&"crawler": Vector4(0.20, 0.24, 0.34, 0.68),
+	&"starukha": Vector4.ZERO,
 	&"hound": Vector4(0.14, 0.14, -0.16, 0.92),
 	&"hunter": Vector4(0.48, 0.61, 0.46, 0.46),
 	&"brute": Vector4(0.94, 0.36, -0.47, 0.30),
@@ -71,6 +76,7 @@ const SCULPT := {
 const HIDES := {
 	# P1-04.07: Differentiated species surface finishes (matte cloth/ash/plate vs damp flesh vs slick chitin).
 	&"rotter": {"pigment": 1.18, "damp": 0.72, "gloss": 0.38, "bump": 1.18, "grime": -0.02, "caked": 0.64, "flutter": 0.02, "moon": 0.15, "carry": 0.32, "reach": 1.4, "veins": 0.75, "sinew": 0.15, "bruise": 0.75, "ichor": 0.55},
+	&"starukha": {"pigment": 0.95, "knee": 5.0, "damp": 0.50, "gloss": 0.24, "bump": 1.0, "chroma": 0.85, "moon": 0.14, "carry": 0.34, "reach": 1.3, "veins": 0.0, "sinew": 0.0, "bruise": 0.0, "ichor": 0.0, "detail_tile": 15.0, "detail_depth": 0.45},
 	&"hound": {"pigment": 1.35, "damp": 0.52, "gloss": 0.28, "bump": 1.12, "caked": 0.68, "moon": 0.17, "carry": 0.52, "reach": 1.35, "veins": 0.25, "sinew": 0.85, "bruise": 0.45, "ichor": 0.48},
 	&"brute": {"pigment": 0.90, "damp": 0.40, "gloss": 0.24, "bump": 1.28, "grime": -0.22, "caked": 0.82, "chroma": 0.62, "flutter": 0.014, "moon": 0.15, "veins": 0.55, "sinew": 0.45, "bruise": 0.65, "ichor": 0.30},
 	&"burner": {"pigment": 1.05, "damp": 0.18, "gloss": 0.14, "bump": 1.32, "caked": 0.85, "flutter": 0.016, "ember": 0.17, "moon": 0.15, "carry": 0.50, "reach": 1.5, "sheen": 0.95, "veins": 0.00, "sinew": 0.35, "bruise": 0.12, "ichor": 0.00},
@@ -89,6 +95,7 @@ const EYES := {
 	&"rotter": [Color("#c9cbb4"), 0.55],
 	&"crawler": [Color("#d6e2a0"), 1.0],
 	&"hound": [Color("#b9dc7e"), 1.25],
+	&"starukha": [Color("#c8d0cc"), 0.5],
 	&"hunter": [Color("#e2cf7c"), 1.0],
 	&"brute": [Color("#d98f5a"), 0.8],
 	&"shadow": [Color("#dfe9f4"), 1.35],

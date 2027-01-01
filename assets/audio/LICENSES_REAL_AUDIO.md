@@ -403,3 +403,9 @@ Edited, crossfaded and normalized to 48 kHz Vorbis.
 - `assets/audio/sfx/sfx_payphone_dialtone_1980s.ogg` — Soviet 425 Hz rotary dial-tone pulse with analog line static burst (`sha256:c6c873d0ed14f778136311f1e4b2fd057518a6817277a7f8b2fc2f365f8e5c06`, project-original synthesis)
 - `assets/audio/sfx/sfx_em_bulb_pop_1980s.ogg` — EM incandescent bulb filament surge crackle & glass pop (`sha256:743451e23f6632b6584a0b8dd6ba7544f75bc8691a53ffbfa365355da6d58158`, project-original synthesis)
 - `assets/audio/sfx/sfx_booth_creak_1980s.ogg` — Weathered wooden keeper booth door stick-slip creak (`sha256:ddc78387be5aeb589c3dc543a1c13bc37a1e9ff3b699dc0fcaba19fa2f12fb01`, project-original synthesis)
+
+## Cycle 57 — Starukha
+
+- `assets/audio/sfx/mon_starukha_drag.ogg` — Last Streetlight project (project-original synthesis, `tools/audio/build_starukha_sfx.py`) — wet fabric dragged over asphalt with a fingernail scrape (`sha256:45a107840f6f68528430f85204d7b27c6192aed8b0550711a3c176ff6d9a8a2a`)
+- `assets/audio/sfx/mon_starukha_tell.ogg` — Last Streetlight project (project-original synthesis, `tools/audio/build_starukha_sfx.py`) — dry rasping whisper and chatter, the warning before the chase (`sha256:46cd7a719e874c67759a95fc79c9ae4f3b2a1867881b3b0bda3da405a952816d`)
+- `assets/audio/sfx/mon_starukha_hit.ogg` — Last Streetlight project (project-original synthesis, `tools/audio/build_starukha_sfx.py`) — pained hiss (`sha256:28baf9afdb78bc6743965de6cc871f992a469c409e64a6d36b090a3ece825b8c`)

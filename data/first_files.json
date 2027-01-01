@@ -84,5 +84,13 @@
 "res://assets/textures/pbr/wet_asphalt_normal.webp",
 "res://assets/textures/pbr/wet_asphalt_rough.webp",
 "res://assets/textures/pbr/dead_grass_rough.webp",
+"res://assets/models/monsters/starukha.glb",
+"res://assets/textures/pbr/starukha_albedo.webp",
+"res://assets/textures/pbr/starukha_normal.webp",
+"res://assets/textures/pbr/starukha_orm.webp",
+"res://assets/textures/pbr/detail_skin_cloth_normal.webp",
+"res://assets/textures/pbr/detail_plaster_brick_normal.webp",
+"res://assets/textures/pbr/detail_wood_bark_normal.webp",
+"res://assets/textures/pbr/detail_asphalt_grit_normal.webp",
 "res://scenes/districts/suburbs.tscn"
 ]

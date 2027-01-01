@@ -17,7 +17,7 @@ const _ROSTER := preload("res://data/balance/enemy_stats.tres")
 
 const _ART := "res://assets/textures/portraits_v2/%s_full_512x768.webp"
 ## Where the card's strip begins in the 512x768 picture, for the creatures whose head is not at the top of it.
-const _FACE_TOP: Dictionary[StringName, int] = {&"crawler": 300, &"hound": 230, &"boss": 70, &"tvar": 40}
+const _FACE_TOP: Dictionary[StringName, int] = {&"crawler": 300, &"hound": 230, &"boss": 70, &"tvar": 40, &"starukha": 220}
 
 ## Keys spelled out explicitly, not assembled as "WEAKSPOT_" + value.to_upper() -
 ## the i18n audit greps for literal t("...") string arguments and finds

@@ -20,7 +20,7 @@ Spoiler ceiling: the first three districts and the lit power station; no ending 
 | Number | What | Read from |
 |---|---|---|
 | 11 | districts, relit one at a time and reached from the city map | `DistrictSceneFactory.DISTRICTS` |
-| 12 | enemy types the game spawns, the final boss among them | `EnemyPool.ROSTER_BY_DISTRICT`, `FinaleDirector` |
+| 13 | enemy types the game spawns, the final boss among them | `EnemyPool.ROSTER_BY_DISTRICT`, `FinaleDirector` |
 | 5 | endings | `EndingsManager.ENDING_DATA` |
 | 31 | achievements | `AchievementManager.ACHIEVEMENTS` |
 | 30 | daily challenges, with 7, 30 and 100 day streak bonuses | `content/daily_challenges.json` |

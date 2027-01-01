@@ -280,7 +280,7 @@ func _blocked(at: Vector3, clear: Array[Vector2], margin: float) -> bool:
 	return false
 
 
-func _pbr_mat(pbr_set: String, tint: Color, fallback_rough: float, metal := 0.0) -> StandardMaterial3D:
+func _pbr_mat(pbr_set: String, tint: Color, fallback_rough: float, metal := 0.0) -> Material:
 	var m := StandardMaterial3D.new()
 	_PBR.apply(m, pbr_set)
 	m.albedo_color = tint
@@ -289,7 +289,7 @@ func _pbr_mat(pbr_set: String, tint: Color, fallback_rough: float, metal := 0.0)
 	if m.metallic_texture == null:
 		m.metallic = metal
 	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED if fallback_rough > 0.80 else BaseMaterial3D.SPECULAR_SCHLICK_GGX
-	return m
+	return _PBR.detailed(m, pbr_set)
 
 
 func _weld_box(st: SurfaceTool, sz: Vector3, pos: Vector3, rot_deg := Vector3.ZERO) -> void:

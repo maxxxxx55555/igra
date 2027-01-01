@@ -20,12 +20,12 @@
   "mode": "VERIFY_ONLY",
   "gate_pass": true,
   "summary": {
-    "audio_total": 235,
+    "audio_total": 248,
     "audio_failed": 0,
     "audio_refs_updated_files": 0,
-    "textures_total": 409,
+    "textures_total": 500,
     "textures_failed": 0,
-    "total_media_mb": 27.41
+    "total_media_mb": 34.34
   },
   "audio": [
     {
@@ -454,6 +454,23 @@
       "errors": []
     },
     {
+      "file": "assets/audio/ambience/district_details/substation_isolator.ogg",
+      "type": "music",
+      "before_kb": 101.5,
+      "after_kb": 101.5,
+      "metrics": {
+        "ok": true,
+        "lufs": -19.8,
+        "true_peak_dbtp": -2.4,
+        "sample_peak_dbfs": -2.42,
+        "dc_offset": 1.8e-05,
+        "seam_delta": 0.001
+      },
+      "sha256": "6357b2079c2b1687001275054141b79e3b26069d855b451937c41acd570f507a",
+      "pass": true,
+      "errors": []
+    },
+    {
       "file": "assets/audio/ambience/district_details/suburbs_dog_bark.ogg",
       "type": "music",
       "before_kb": 111.0,
@@ -677,17 +694,17 @@
     {
       "file": "assets/audio/ambience/districts/police_dark.ogg",
       "type": "music",
-      "before_kb": 69.0,
-      "after_kb": 69.0,
+      "before_kb": 162.9,
+      "after_kb": 162.9,
       "metrics": {
         "ok": true,
-        "lufs": -18.3,
-        "true_peak_dbtp": -2.0,
-        "sample_peak_dbfs": -1.95,
-        "dc_offset": 3.6e-05,
-        "seam_delta": 0.0045
+        "lufs": -19.5,
+        "true_peak_dbtp": -2.3,
+        "sample_peak_dbfs": -2.29,
+        "dc_offset": 9e-05,
+        "seam_delta": 0.0037
       },
-      "sha256": "e514f931160c6fb63b4696909dd0c1907a7429b0f3a2d4719f6403832b000ae7",
+      "sha256": "1b002b9cc7b2ffa8e7147eed62a52492e3e6383afb161381bbfca2a187832165",
       "pass": true,
       "errors": []
     },
@@ -762,17 +779,17 @@
     {
       "file": "assets/audio/ambience/districts/substation_dark.ogg",
       "type": "music",
-      "before_kb": 72.8,
-      "after_kb": 72.8,
+      "before_kb": 158.1,
+      "after_kb": 158.1,
       "metrics": {
         "ok": true,
-        "lufs": -18.8,
-        "true_peak_dbtp": -3.3,
-        "sample_peak_dbfs": -3.26,
-        "dc_offset": 2e-06,
-        "seam_delta": 0.0057
+        "lufs": -19.9,
+        "true_peak_dbtp": -3.0,
+        "sample_peak_dbfs": -2.99,
+        "dc_offset": 2.1e-05,
+        "seam_delta": 0.006
       },
-      "sha256": "1408a1391f27ed79c375ebc52b51724275e448e0a17d87e96265fd5b2a93a975",
+      "sha256": "4059d22c7673c778833b8e030a459fc2ffb607ed329aecacd97ac51294d7cb95",
       "pass": true,
       "errors": []
     },
@@ -796,17 +813,17 @@
     {
       "file": "assets/audio/ambience/districts/warehouses_dark.ogg",
       "type": "music",
-      "before_kb": 76.1,
-      "after_kb": 76.1,
+      "before_kb": 181.3,
+      "after_kb": 181.3,
       "metrics": {
         "ok": true,
-        "lufs": -18.6,
-        "true_peak_dbtp": -3.6,
-        "sample_peak_dbfs": -3.59,
-        "dc_offset": 1.2e-05,
-        "seam_delta": 0.0038
+        "lufs": -18.4,
+        "true_peak_dbtp": -3.3,
+        "sample_peak_dbfs": -3.37,
+        "dc_offset": 6.5e-05,
+        "seam_delta": 0.0076
       },
-      "sha256": "cb8e75fc928e6c25e8bff43644d0add110da3d4d40ac30908020a6e4eaa69daa",
+      "sha256": "a195efc3a8008925f5e069145f901b55979b6a44526eae2f7187c2b1a309b2ca",
       "pass": true,
       "errors": []
     },
@@ -1391,17 +1408,17 @@
     {
       "file": "assets/audio/music/layer_threat_high.ogg",
       "type": "music",
-      "before_kb": 234.7,
-      "after_kb": 234.7,
+      "before_kb": 243.5,
+      "after_kb": 243.5,
       "metrics": {
         "ok": true,
-        "lufs": -18.6,
-        "true_peak_dbtp": -2.3,
-        "sample_peak_dbfs": -2.3,
-        "dc_offset": 9e-06,
-        "seam_delta": 0.0021
+        "lufs": -18.3,
+        "true_peak_dbtp": -1.5,
+        "sample_peak_dbfs": -1.5,
+        "dc_offset": 6.8e-05,
+        "seam_delta": 0.0053
       },
-      "sha256": "62dc76df43297262608c93bbfc69ac1a05379a182444d45ca8283fd2e18275b3",
+      "sha256": "87a2dc3a14a7efe798f3545f72446bd05cda20a2790e3e34bd1e652d02071c19",
       "pass": true,
       "errors": []
     },
@@ -1425,17 +1442,17 @@
     {
       "file": "assets/audio/music/music_battle.ogg",
       "type": "music",
-      "before_kb": 210.8,
-      "after_kb": 210.8,
+      "before_kb": 511.3,
+      "after_kb": 511.3,
       "metrics": {
         "ok": true,
-        "lufs": -18.6,
-        "true_peak_dbtp": -4.2,
-        "sample_peak_dbfs": -4.23,
-        "dc_offset": 2e-06,
-        "seam_delta": 0.0112
+        "lufs": -18.7,
+        "true_peak_dbtp": -4.6,
+        "sample_peak_dbfs": -4.63,
+        "dc_offset": 0.000104,
+        "seam_delta": 0.004
       },
-      "sha256": "ad07c3fb7dd2435cd95f1107377e1e3732f31b83be8d62d23480f14ab7fdc2fa",
+      "sha256": "cd6f867dab29d1128ead0ec3f6898e31593eb9265151c8a5f3bc1c27d51e205e",
       "pass": true,
       "errors": []
     },
@@ -1510,17 +1527,17 @@
     {
       "file": "assets/audio/music/music_tension.ogg",
       "type": "music",
-      "before_kb": 235.3,
-      "after_kb": 235.3,
+      "before_kb": 227.2,
+      "after_kb": 227.2,
       "metrics": {
         "ok": true,
-        "lufs": -18.7,
-        "true_peak_dbtp": -2.0,
-        "sample_peak_dbfs": -2.01,
-        "dc_offset": 1.1e-05,
-        "seam_delta": 0.0021
+        "lufs": -18.6,
+        "true_peak_dbtp": -1.5,
+        "sample_peak_dbfs": -1.56,
+        "dc_offset": 0.000346,
+        "seam_delta": 0.0122
       },
-      "sha256": "8769e1ba46257b4ab82d90145aae65af1af9ce730bbe04c088da3ed6f5f72567",
+      "sha256": "d8872c30c417da5716e361f075e2068b885974dca3bc18ef576078ca76c24090",
       "pass": true,
       "errors": []
     },
@@ -1884,17 +1901,17 @@
     {
       "file": "assets/audio/sfx/footsteps/concrete_walk.ogg",
       "type": "sfx",
-      "before_kb": 6.4,
-      "after_kb": 6.4,
+      "before_kb": 6.6,
+      "after_kb": 6.6,
       "metrics": {
         "ok": true,
         "lufs": -70.0,
-        "true_peak_dbtp": -3.3,
-        "sample_peak_dbfs": -3.28,
-        "dc_offset": 6.5e-05,
+        "true_peak_dbtp": -3.9,
+        "sample_peak_dbfs": -3.95,
+        "dc_offset": 0.000215,
         "seam_delta": 0.0
       },
-      "sha256": "88da8c6209e7b876b1fd6b9030c2561303b9913724cd719eade3ca6bd2cbd2c0",
+      "sha256": "aff6949e3d8e8309fcdab9339aaae408e48445309c11cf723654ab824132fff7",
       "pass": true,
       "errors": []
     },
@@ -1969,17 +1986,17 @@
     {
       "file": "assets/audio/sfx/footsteps/gravel_sprint.ogg",
       "type": "sfx",
-      "before_kb": 7.3,
-      "after_kb": 7.3,
+      "before_kb": 7.0,
+      "after_kb": 7.0,
       "metrics": {
         "ok": true,
         "lufs": -70.0,
-        "true_peak_dbtp": -3.8,
-        "sample_peak_dbfs": -3.82,
-        "dc_offset": 1.5e-05,
-        "seam_delta": 0.0003
+        "true_peak_dbtp": -4.2,
+        "sample_peak_dbfs": -4.24,
+        "dc_offset": 3.4e-05,
+        "seam_delta": 0.0001
       },
-      "sha256": "2a2162638af837b967b294f072b9329fbaa33e9bbb470fc2ccaa0a2cd3615487",
+      "sha256": "64564a6d2557dec036d619a1d41ef573565499529893b09e6b0cbe8b961db331",
       "pass": true,
       "errors": []
     },
@@ -2054,34 +2071,34 @@
     {
       "file": "assets/audio/sfx/footsteps/tile_jog.ogg",
       "type": "sfx",
-      "before_kb": 6.0,
-      "after_kb": 6.0,
+      "before_kb": 6.2,
+      "after_kb": 6.2,
       "metrics": {
         "ok": true,
         "lufs": -70.0,
-        "true_peak_dbtp": -6.8,
-        "sample_peak_dbfs": -6.82,
-        "dc_offset": 1.5e-05,
+        "true_peak_dbtp": -7.4,
+        "sample_peak_dbfs": -7.46,
+        "dc_offset": 3.9e-05,
         "seam_delta": 0.0
       },
-      "sha256": "fab26cc1cbc482be837f27d999e643bee27c731bedae4f481df994c701223281",
+      "sha256": "2b586a62747ae5eed201d603b397965d9f1c56ea2cf5d37fd2ed9ed9fb5e15c2",
       "pass": true,
       "errors": []
     },
     {
       "file": "assets/audio/sfx/footsteps/tile_sprint.ogg",
       "type": "sfx",
-      "before_kb": 5.7,
-      "after_kb": 5.7,
+      "before_kb": 5.9,
+      "after_kb": 5.9,
       "metrics": {
         "ok": true,
         "lufs": -70.0,
-        "true_peak_dbtp": -7.2,
-        "sample_peak_dbfs": -7.23,
-        "dc_offset": 9.9e-05,
+        "true_peak_dbtp": -4.1,
+        "sample_peak_dbfs": -4.07,
+        "dc_offset": 9.1e-05,
         "seam_delta": 0.0
       },
-      "sha256": "74aafdb72e2da072619e10f2f2063bff910fa0129159ea5463de21faaa9cde05",
+      "sha256": "11f773952b08e39ed8e197d2f55f1575043da40839d5b8c45326061a8d48f359",
       "pass": true,
       "errors": []
     },
@@ -2173,17 +2190,17 @@
     {
       "file": "assets/audio/sfx/interact/cabinet_open.ogg",
       "type": "sfx",
-      "before_kb": 8.0,
-      "after_kb": 8.0,
+      "before_kb": 7.6,
+      "after_kb": 7.6,
       "metrics": {
         "ok": true,
-        "lufs": -24.8,
-        "true_peak_dbtp": -4.0,
-        "sample_peak_dbfs": -4.21,
-        "dc_offset": 3.4e-05,
+        "lufs": -31.8,
+        "true_peak_dbtp": -6.5,
+        "sample_peak_dbfs": -6.53,
+        "dc_offset": 4.2e-05,
         "seam_delta": 0.0
       },
-      "sha256": "6f8951894f324057813dcc623e8eed7b2766eecbfa411ec15789ac5e23d23ae3",
+      "sha256": "496bec385e2667e5c0416e096ab07823ffd4da56f0071dc44f5573542e50ebde",
       "pass": true,
       "errors": []
     },
@@ -2224,17 +2241,17 @@
     {
       "file": "assets/audio/sfx/interact/door_close_wood.ogg",
       "type": "sfx",
-      "before_kb": 9.8,
-      "after_kb": 9.8,
+      "before_kb": 9.4,
+      "after_kb": 9.4,
       "metrics": {
         "ok": true,
-        "lufs": -22.3,
-        "true_peak_dbtp": -5.9,
-        "sample_peak_dbfs": -5.85,
-        "dc_offset": 2e-05,
+        "lufs": -21.6,
+        "true_peak_dbtp": -3.8,
+        "sample_peak_dbfs": -3.8,
+        "dc_offset": 1.7e-05,
         "seam_delta": 0.0
       },
-      "sha256": "f6da8769fd36d00dfd45c25113380064c96c24529ef1def4422219791aa37846",
+      "sha256": "89691acad9ce2e5b39dd826c30647d21ea0e63681cb43e4908201c9da860372b",
       "pass": true,
       "errors": []
     },
@@ -2394,17 +2411,17 @@
     {
       "file": "assets/audio/sfx/interact/loot_pickup_rare.ogg",
       "type": "sfx",
-      "before_kb": 10.6,
-      "after_kb": 10.6,
+      "before_kb": 10.7,
+      "after_kb": 10.7,
       "metrics": {
         "ok": true,
-        "lufs": -22.2,
-        "true_peak_dbtp": -3.2,
-        "sample_peak_dbfs": -3.82,
-        "dc_offset": 4.2e-05,
-        "seam_delta": 0.0001
+        "lufs": -30.0,
+        "true_peak_dbtp": -6.1,
+        "sample_peak_dbfs": -6.09,
+        "dc_offset": 3.2e-05,
+        "seam_delta": 0.0
       },
-      "sha256": "5a338aac0deb396d204132301b97b43d48876cf156dd823b7ba3cc932b93443c",
+      "sha256": "3c1b0a6ecf3e0507abc43b6c0140f7f85498a56ecb0a661180b5edc19eb3f179",
       "pass": true,
       "errors": []
     },
@@ -2428,17 +2445,17 @@
     {
       "file": "assets/audio/sfx/interact/save_success.ogg",
       "type": "sfx",
-      "before_kb": 8.5,
-      "after_kb": 8.5,
+      "before_kb": 8.1,
+      "after_kb": 8.1,
       "metrics": {
         "ok": true,
-        "lufs": -18.1,
-        "true_peak_dbtp": -5.5,
-        "sample_peak_dbfs": -5.51,
-        "dc_offset": 0.000167,
-        "seam_delta": 0.0001
+        "lufs": -19.2,
+        "true_peak_dbtp": -4.3,
+        "sample_peak_dbfs": -4.27,
+        "dc_offset": 0.000275,
+        "seam_delta": 0.0004
       },
-      "sha256": "5617a6e1deda7c97dfd0b74e5889493111cdea2702ea17b169d2de0f138bc758",
+      "sha256": "87b4070878fb8bc02f01fafecae022cc5516536562675e61c93286b867dda155",
       "pass": true,
       "errors": []
     },
@@ -2513,17 +2530,17 @@
     {
       "file": "assets/audio/sfx/interact/sfx_well_splash_fall.ogg",
       "type": "sfx",
-      "before_kb": 9.6,
-      "after_kb": 9.6,
+      "before_kb": 7.8,
+      "after_kb": 7.8,
       "metrics": {
         "ok": true,
-        "lufs": -32.5,
+        "lufs": -28.0,
         "true_peak_dbtp": -4.2,
-        "sample_peak_dbfs": -4.15,
-        "dc_offset": 6e-06,
+        "sample_peak_dbfs": -4.25,
+        "dc_offset": 5.5e-05,
         "seam_delta": 0.0
       },
-      "sha256": "92e8ce828d2386bfedf4acf2c15524ba61525f44d89c9cb90a896c90d0f69010",
+      "sha256": "182f1c5ff2b8af0f91e9eae8d5f6ce703ede6b3e5035c5dac49251d11eeb3743",
       "pass": true,
       "errors": []
     },
@@ -2953,6 +2970,57 @@
       "errors": []
     },
     {
+      "file": "assets/audio/sfx/mon_starukha_drag.ogg",
+      "type": "sfx",
+      "before_kb": 10.9,
+      "after_kb": 10.9,
+      "metrics": {
+        "ok": true,
+        "lufs": -19.6,
+        "true_peak_dbtp": -3.3,
+        "sample_peak_dbfs": -3.28,
+        "dc_offset": 3.3e-05,
+        "seam_delta": 0.0008
+      },
+      "sha256": "45a107840f6f68528430f85204d7b27c6192aed8b0550711a3c176ff6d9a8a2a",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/audio/sfx/mon_starukha_hit.ogg",
+      "type": "sfx",
+      "before_kb": 7.8,
+      "after_kb": 7.8,
+      "metrics": {
+        "ok": true,
+        "lufs": -17.7,
+        "true_peak_dbtp": -3.2,
+        "sample_peak_dbfs": -3.22,
+        "dc_offset": 5.8e-05,
+        "seam_delta": 0.0009
+      },
+      "sha256": "28baf9afdb78bc6743965de6cc871f992a469c409e64a6d36b090a3ece825b8c",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/audio/sfx/mon_starukha_tell.ogg",
+      "type": "sfx",
+      "before_kb": 11.0,
+      "after_kb": 11.0,
+      "metrics": {
+        "ok": true,
+        "lufs": -20.9,
+        "true_peak_dbtp": -3.4,
+        "sample_peak_dbfs": -3.46,
+        "dc_offset": 4.2e-05,
+        "seam_delta": 0.001
+      },
+      "sha256": "46cd7a719e874c67759a95fc79c9ae4f3b2a1867881b3b0bda3da405a952816d",
+      "pass": true,
+      "errors": []
+    },
+    {
       "file": "assets/audio/sfx/mon_tvar_attack.ogg",
       "type": "sfx",
       "before_kb": 9.3,
@@ -3106,6 +3174,74 @@
       "errors": []
     },
     {
+      "file": "assets/audio/sfx/sfx_booth_creak_1980s.ogg",
+      "type": "sfx",
+      "before_kb": 8.6,
+      "after_kb": 8.6,
+      "metrics": {
+        "ok": true,
+        "lufs": -17.0,
+        "true_peak_dbtp": -3.5,
+        "sample_peak_dbfs": -3.52,
+        "dc_offset": 0.000248,
+        "seam_delta": 0.0018
+      },
+      "sha256": "ddc78387be5aeb589c3dc543a1c13bc37a1e9ff3b699dc0fcaba19fa2f12fb01",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/audio/sfx/sfx_break_glass.ogg",
+      "type": "sfx",
+      "before_kb": 7.4,
+      "after_kb": 7.4,
+      "metrics": {
+        "ok": true,
+        "lufs": -26.9,
+        "true_peak_dbtp": -3.0,
+        "sample_peak_dbfs": -4.16,
+        "dc_offset": 1e-06,
+        "seam_delta": 0.1482
+      },
+      "sha256": "4634ff44036538811f340c6a9f302e277318f62b614309b750cb8753a2c7d459",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/audio/sfx/sfx_break_metal.ogg",
+      "type": "sfx",
+      "before_kb": 5.7,
+      "after_kb": 5.7,
+      "metrics": {
+        "ok": true,
+        "lufs": -24.1,
+        "true_peak_dbtp": -2.2,
+        "sample_peak_dbfs": -2.28,
+        "dc_offset": 0.000198,
+        "seam_delta": 0.2529
+      },
+      "sha256": "2155fa2666641c24eddf4d28c712354de4ad6051b894e2c42a74d58fc4590366",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/audio/sfx/sfx_break_wood.ogg",
+      "type": "sfx",
+      "before_kb": 5.9,
+      "after_kb": 5.9,
+      "metrics": {
+        "ok": true,
+        "lufs": -25.2,
+        "true_peak_dbtp": -4.3,
+        "sample_peak_dbfs": -4.48,
+        "dc_offset": 0.000937,
+        "seam_delta": 0.0386
+      },
+      "sha256": "ac3a9158c61549fa5f59352e7780c1e2e1d39bb924c15f38f4d5ef0875fbc0ea",
+      "pass": true,
+      "errors": []
+    },
+    {
       "file": "assets/audio/sfx/sfx_click.ogg",
       "type": "sfx",
       "before_kb": 4.2,
@@ -3119,6 +3255,23 @@
         "seam_delta": 0.0012
       },
       "sha256": "e60fda64d69e02b46becea7b68dd04a6680248feb5113ea4023816799b806d34",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/audio/sfx/sfx_em_bulb_pop_1980s.ogg",
+      "type": "sfx",
+      "before_kb": 8.2,
+      "after_kb": 8.2,
+      "metrics": {
+        "ok": true,
+        "lufs": -24.6,
+        "true_peak_dbtp": -3.5,
+        "sample_peak_dbfs": -3.46,
+        "dc_offset": 5e-06,
+        "seam_delta": 0.0002
+      },
+      "sha256": "743451e23f6632b6584a0b8dd6ba7544f75bc8691a53ffbfa365355da6d58158",
       "pass": true,
       "errors": []
     },
@@ -3204,6 +3357,91 @@
         "seam_delta": 0.0
       },
       "sha256": "c40db49133d9d09336a86ee23fc0b24c9b26a4f2fc6ea95d6f5df29c8fd29707",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/audio/sfx/sfx_melee_hit_flesh.ogg",
+      "type": "sfx",
+      "before_kb": 4.7,
+      "after_kb": 4.7,
+      "metrics": {
+        "ok": true,
+        "lufs": -70.0,
+        "true_peak_dbtp": -2.6,
+        "sample_peak_dbfs": -2.56,
+        "dc_offset": 0.002692,
+        "seam_delta": 0.0069
+      },
+      "sha256": "c43a1ce6fba935ca20183d2e00e3fa28e163274e72eec90b7d1d4b0c5478786d",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/audio/sfx/sfx_melee_hit_metal.ogg",
+      "type": "sfx",
+      "before_kb": 4.9,
+      "after_kb": 4.9,
+      "metrics": {
+        "ok": true,
+        "lufs": -70.0,
+        "true_peak_dbtp": -3.5,
+        "sample_peak_dbfs": -3.46,
+        "dc_offset": 0.001864,
+        "seam_delta": 0.0095
+      },
+      "sha256": "1e51a2d262a75bec82e723be95127a330683aca1af66f5b816e2f6f151d5662c",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/audio/sfx/sfx_melee_whoosh.ogg",
+      "type": "sfx",
+      "before_kb": 5.8,
+      "after_kb": 5.8,
+      "metrics": {
+        "ok": true,
+        "lufs": -70.0,
+        "true_peak_dbtp": -4.6,
+        "sample_peak_dbfs": -4.6,
+        "dc_offset": 0.001521,
+        "seam_delta": 0.0005
+      },
+      "sha256": "06131c4d9ac1c72384ff0625de6e80278234596458c09a5de24eb1c8fdf537b9",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/audio/sfx/sfx_payphone_dialtone_1980s.ogg",
+      "type": "sfx",
+      "before_kb": 16.0,
+      "after_kb": 16.0,
+      "metrics": {
+        "ok": true,
+        "lufs": -10.9,
+        "true_peak_dbtp": -3.1,
+        "sample_peak_dbfs": -3.42,
+        "dc_offset": 2e-06,
+        "seam_delta": 0.001
+      },
+      "sha256": "c6c873d0ed14f778136311f1e4b2fd057518a6817277a7f8b2fc2f365f8e5c06",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/audio/sfx/sfx_payphone_pickup_1980s.ogg",
+      "type": "sfx",
+      "before_kb": 6.4,
+      "after_kb": 6.4,
+      "metrics": {
+        "ok": true,
+        "lufs": -21.0,
+        "true_peak_dbtp": -4.0,
+        "sample_peak_dbfs": -3.98,
+        "dc_offset": 1.1e-05,
+        "seam_delta": 0.0
+      },
+      "sha256": "2184813e27d935bda6bf26840077354402b1cc9105da75a150b1baa7b9be7d81",
       "pass": true,
       "errors": []
     },
@@ -3329,34 +3567,34 @@
     {
       "file": "assets/audio/sfx/step_clank.ogg",
       "type": "sfx",
-      "before_kb": 5.1,
-      "after_kb": 5.1,
+      "before_kb": 5.5,
+      "after_kb": 5.5,
       "metrics": {
         "ok": true,
         "lufs": -70.0,
-        "true_peak_dbtp": -3.8,
-        "sample_peak_dbfs": -3.79,
-        "dc_offset": 6.9e-05,
-        "seam_delta": 0.0022
+        "true_peak_dbtp": -4.2,
+        "sample_peak_dbfs": -4.19,
+        "dc_offset": 0.000865,
+        "seam_delta": 0.0179
       },
-      "sha256": "89973c5776b7969849c6b34b42b917a324e379d1491d33c2eb1adac8ec1429a7",
+      "sha256": "1ad70f590a938d5c7293a64b5668976bbd71b452319ddf3a1a14176da3903364",
       "pass": true,
       "errors": []
     },
     {
       "file": "assets/audio/sfx/step_concrete.ogg",
       "type": "sfx",
-      "before_kb": 5.8,
-      "after_kb": 5.8,
+      "before_kb": 6.0,
+      "after_kb": 6.0,
       "metrics": {
         "ok": true,
         "lufs": -70.0,
-        "true_peak_dbtp": -3.0,
-        "sample_peak_dbfs": -3.04,
-        "dc_offset": 1.3e-05,
-        "seam_delta": 0.0043
+        "true_peak_dbtp": -3.7,
+        "sample_peak_dbfs": -3.68,
+        "dc_offset": 9.5e-05,
+        "seam_delta": 0.0021
       },
-      "sha256": "0478069d3198cf3c5cefc8d6df21a09b1f44bd745fb976c396bd1c2b8401b536",
+      "sha256": "8aab1c2963dde4fd336b62503f248212d9887fb7550d95cae5f0f7b4ca2c8b10",
       "pass": true,
       "errors": []
     },
@@ -3431,17 +3669,17 @@
     {
       "file": "assets/audio/sfx/ui_back.ogg",
       "type": "sfx",
-      "before_kb": 4.5,
-      "after_kb": 4.5,
+      "before_kb": 4.0,
+      "after_kb": 4.0,
       "metrics": {
         "ok": true,
         "lufs": -70.0,
-        "true_peak_dbtp": -3.9,
-        "sample_peak_dbfs": -3.91,
-        "dc_offset": 0.000133,
-        "seam_delta": 0.0004
+        "true_peak_dbtp": -6.6,
+        "sample_peak_dbfs": -6.64,
+        "dc_offset": 0.002169,
+        "seam_delta": 0.055
       },
-      "sha256": "33d53bdabd7932509e4c20fae29dfdb9ed7e3439abe440f97ae324d58d507f9a",
+      "sha256": "1f8aa5d84ed95a463abee163551154604ed536a46921678cb634b125b38e97bb",
       "pass": true,
       "errors": []
     },
@@ -3482,17 +3720,17 @@
     {
       "file": "assets/audio/sfx/ui_heal_soft.ogg",
       "type": "sfx",
-      "before_kb": 6.0,
-      "after_kb": 6.0,
+      "before_kb": 5.7,
+      "after_kb": 5.7,
       "metrics": {
         "ok": true,
         "lufs": -70.0,
-        "true_peak_dbtp": -5.5,
-        "sample_peak_dbfs": -5.51,
-        "dc_offset": 0.000122,
-        "seam_delta": 0.0005
+        "true_peak_dbtp": -4.1,
+        "sample_peak_dbfs": -4.09,
+        "dc_offset": 0.000445,
+        "seam_delta": 0.0036
       },
-      "sha256": "2bd6ea3562faae915d9a82aab3dc2190ffe01bce47e939ce10115ccafec9151b",
+      "sha256": "6339eb79096be2884e6b0d5d9c0ee6283cd2e13056e0917714aded988d54a5f1",
       "pass": true,
       "errors": []
     },
@@ -4055,6 +4293,216 @@
       "before_kb": 10.8,
       "after_kb": 10.8,
       "sha256": "b92ea34bb9c2a358e6b0b7d109201c4ab711fc57d0256514f6769c05ac953d04",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/models/period_1980s/fuel_pump_1980s_albedo.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 22.3,
+      "after_kb": 22.3,
+      "sha256": "9037b9095a32868711b0d04fa78ba793fe6034f332923b9ef7cb4eec73cb969e",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/models/period_1980s/fuel_pump_1980s_normal.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 44.2,
+      "after_kb": 44.2,
+      "sha256": "747f21852eadca3f1c96c65651dbf2e9c62a86fafc47b65fb380954a031c3576",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/models/period_1980s/fuel_pump_1980s_orm.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 45.1,
+      "after_kb": 45.1,
+      "sha256": "c27f3cfea3bc6f68f121d5dfce328eff0592bdb9c2b935d71141688b3ff5ffe7",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/models/period_1980s/mailbox_pochta_1980s_albedo.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 18.2,
+      "after_kb": 18.2,
+      "sha256": "23b3d9d05e2e51d1408f6ca8a47c4a9bfec365c14e24af0bc5f12db9df99cde6",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/models/period_1980s/mailbox_pochta_1980s_normal.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 33.5,
+      "after_kb": 33.5,
+      "sha256": "b738e8d47064226e6b31a1034ee51cf0d40b86e454c617b4c8e88d5ed833bc75",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/models/period_1980s/mailbox_pochta_1980s_orm.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 42.2,
+      "after_kb": 42.2,
+      "sha256": "fadeb296dba5bd7abf8d41ffd4471a4c96aa2e4e943f3afa15e608df32100823",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/models/period_1980s/soviet_sedan_1980s_albedo.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 308.5,
+      "after_kb": 308.5,
+      "sha256": "dca25f79ce384cac56c65da77c4dd73283b1ffc8d8bac29f8594d102876ef11d",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/models/period_1980s/soviet_sedan_1980s_normal.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 125.8,
+      "after_kb": 125.8,
+      "sha256": "d5d696466db7bd21063f1c0fae29a7c045880fe73855b8da1ea36a14fa495cae",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/models/period_1980s/soviet_sedan_1980s_orm.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 152.4,
+      "after_kb": 152.4,
+      "sha256": "1c29629207432d431cdf966b2b255e062084df1e17d3acfaa7ae0e2e3a9765ad",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/models/period_1980s/soviet_van_1980s_albedo.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 287.7,
+      "after_kb": 287.7,
+      "sha256": "d88d28e5b839f47a64ed24c30ab6453c6a0fc033e9b2205985477abddd91d5f2",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/models/period_1980s/soviet_van_1980s_normal.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 116.0,
+      "after_kb": 116.0,
+      "sha256": "cf80e1225805636e23e7eb55e8ecbcfc22ab101e99cbf217a3ad6032416f779c",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/models/period_1980s/soviet_van_1980s_orm.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 151.6,
+      "after_kb": 151.6,
+      "sha256": "2efb9ad0753ee3722c2c4a41091030918777f14aeacc9ebee741a09aea83bed3",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/models/period_1980s/spruce_planter_1980s_albedo.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 16.9,
+      "after_kb": 16.9,
+      "sha256": "edd4f5fff8e2ef497bf007df3fa90c9ec6ed663e137d8097227b8a08bbc0392d",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/models/period_1980s/spruce_planter_1980s_normal.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 83.7,
+      "after_kb": 83.7,
+      "sha256": "004e85a00e3d9084c3f8866d48d6e149976f99e9ab6b1dd2378b8f5c67683191",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/models/period_1980s/spruce_planter_1980s_orm.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 36.2,
+      "after_kb": 36.2,
+      "sha256": "ca4469207e56308622c38848c104215f18a34e49c17b52fcddf39fd91bb030c1",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/models/period_1980s/taksofon_1980s_albedo.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 108.5,
+      "after_kb": 108.5,
+      "sha256": "ddd480020c0491552efe1156d07c37053926256eff894701759e86c0e79cc374",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/models/period_1980s/taksofon_1980s_normal.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 141.1,
+      "after_kb": 141.1,
+      "sha256": "27cda56547c338acda1572ae3e5a3f2255dac1305a45902f4186d33c4d20166c",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/models/period_1980s/taksofon_1980s_orm.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 166.8,
+      "after_kb": 166.8,
+      "sha256": "7a177992b958c4594ba24efb42c778606dab6a32d7c18eb5e0d43e2e79102d80",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/models/period_1980s/valve_wheel_1980s_albedo.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 13.2,
+      "after_kb": 13.2,
+      "sha256": "749316f4dbbc24ddd52e182f7bc9dbaa8a6d106b1773b1eb5c8a73bdf5755d58",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/models/period_1980s/valve_wheel_1980s_normal.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 49.0,
+      "after_kb": 49.0,
+      "sha256": "f2d61d844b7f82c26167e2edd3acf5eb5dc7b79ae0542fc1a07554bf110e26a1",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/models/period_1980s/valve_wheel_1980s_orm.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 36.1,
+      "after_kb": 36.1,
+      "sha256": "efcc274c2f9f7025f8ccddc8af17c5cf11b110eaf3b6bac7b16f00349655803e",
       "pass": true,
       "errors": []
     },
@@ -5482,9 +5930,9 @@
       "file": "assets/textures/items/blueprint_backpack_capacity.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 6.1,
-      "after_kb": 6.1,
-      "sha256": "1dd76aebbf94f0f99a44a6547e25a2ca9da9039f48a8ee26a80607959c6fe326",
+      "before_kb": 6.8,
+      "after_kb": 6.8,
+      "sha256": "156afd66bd48e0ea7c8be3241b9f416d4e6918f51a6e00bee4bbebb636e8dc7f",
       "pass": true,
       "errors": []
     },
@@ -5492,9 +5940,9 @@
       "file": "assets/textures/items/blueprint_backpack_slots.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 6.1,
-      "after_kb": 6.1,
-      "sha256": "1dd76aebbf94f0f99a44a6547e25a2ca9da9039f48a8ee26a80607959c6fe326",
+      "before_kb": 6.8,
+      "after_kb": 6.8,
+      "sha256": "a3998702b656f4219099d32c3bca7073758da5c1786533c9ab1bf3ab3df97be1",
       "pass": true,
       "errors": []
     },
@@ -5502,9 +5950,9 @@
       "file": "assets/textures/items/blueprint_battery_l2.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 6.1,
-      "after_kb": 6.1,
-      "sha256": "1dd76aebbf94f0f99a44a6547e25a2ca9da9039f48a8ee26a80607959c6fe326",
+      "before_kb": 6.7,
+      "after_kb": 6.7,
+      "sha256": "633f9bff6d4e457a5f1831fc87af79508d3168334f628313964fbff0bbd62546",
       "pass": true,
       "errors": []
     },
@@ -5512,9 +5960,9 @@
       "file": "assets/textures/items/blueprint_enhanced_battery.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 6.1,
-      "after_kb": 6.1,
-      "sha256": "1dd76aebbf94f0f99a44a6547e25a2ca9da9039f48a8ee26a80607959c6fe326",
+      "before_kb": 6.7,
+      "after_kb": 6.7,
+      "sha256": "4e55f847005ba7ca4a5b089cf09b9a07637e1fa8b6e06b5ecff92d9169a3b670",
       "pass": true,
       "errors": []
     },
@@ -5522,9 +5970,9 @@
       "file": "assets/textures/items/blueprint_flashlight_battery.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 6.1,
-      "after_kb": 6.1,
-      "sha256": "1dd76aebbf94f0f99a44a6547e25a2ca9da9039f48a8ee26a80607959c6fe326",
+      "before_kb": 6.8,
+      "after_kb": 6.8,
+      "sha256": "c74f13d79db2aaac417b203223810c401378e51c2dbbd2fedf0b347095532b6a",
       "pass": true,
       "errors": []
     },
@@ -5532,9 +5980,9 @@
       "file": "assets/textures/items/blueprint_flashlight_brightness.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 6.1,
-      "after_kb": 6.1,
-      "sha256": "1dd76aebbf94f0f99a44a6547e25a2ca9da9039f48a8ee26a80607959c6fe326",
+      "before_kb": 6.7,
+      "after_kb": 6.7,
+      "sha256": "aa2f574c37deae095b7370355b4de96f51b7d4121cc784b9ea203a814ebef4f3",
       "pass": true,
       "errors": []
     },
@@ -5542,9 +5990,9 @@
       "file": "assets/textures/items/blueprint_portable_workbench.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 6.1,
-      "after_kb": 6.1,
-      "sha256": "1dd76aebbf94f0f99a44a6547e25a2ca9da9039f48a8ee26a80607959c6fe326",
+      "before_kb": 6.6,
+      "after_kb": 6.6,
+      "sha256": "497de4eb1860985d8e288a59e0b849437583509a32d6fbc7eb36027cddb7012e",
       "pass": true,
       "errors": []
     },
@@ -5552,9 +6000,9 @@
       "file": "assets/textures/items/blueprint_strobe_flashlight.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 6.1,
-      "after_kb": 6.1,
-      "sha256": "1dd76aebbf94f0f99a44a6547e25a2ca9da9039f48a8ee26a80607959c6fe326",
+      "before_kb": 6.8,
+      "after_kb": 6.8,
+      "sha256": "6f686b1f3bbcb9507ef321cbc507a075bd6a901652d1031f0ef05d9dfb5628ee",
       "pass": true,
       "errors": []
     },
@@ -5562,9 +6010,9 @@
       "file": "assets/textures/items/blueprint_uv_flashlight.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 6.1,
-      "after_kb": 6.1,
-      "sha256": "1dd76aebbf94f0f99a44a6547e25a2ca9da9039f48a8ee26a80607959c6fe326",
+      "before_kb": 6.8,
+      "after_kb": 6.8,
+      "sha256": "3e0ef32845758eac7f748cb6255895086f06992f3115a885c471e812163b914d",
       "pass": true,
       "errors": []
     },
@@ -5642,9 +6090,9 @@
       "file": "assets/textures/items/enhanced_battery.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 8.6,
-      "after_kb": 8.6,
-      "sha256": "cd2b472c3ff33c179cf16cd5c4e5d0a40772454e3dbb6dee6e4ed847a2aa5cf8",
+      "before_kb": 7.9,
+      "after_kb": 7.9,
+      "sha256": "64a2c3a6b159a2926ed865aaa554d9049a4c587f7855b5e388b4ad4f5219e8c9",
       "pass": true,
       "errors": []
     },
@@ -5712,9 +6160,9 @@
       "file": "assets/textures/items/gear.webp",
       "dimensions": "128x128",
       "max_edge": 1024,
-      "before_kb": 11.3,
-      "after_kb": 11.3,
-      "sha256": "443bfb94fb2dfce645d73bd7aa4a08bde2f5a46a6f1191785c11491307105fbe",
+      "before_kb": 3.1,
+      "after_kb": 3.1,
+      "sha256": "ad9433204c42cc995e3c31b46d61bac25b28a51475c080eaf4688ee08758705b",
       "pass": true,
       "errors": []
     },
@@ -6459,6 +6907,36 @@
       "errors": []
     },
     {
+      "file": "assets/textures/pbr/ballast_gravel_albedo.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 28.9,
+      "after_kb": 28.9,
+      "sha256": "b1c63d02af4f84f5d40317c9d49e2bd423c3107e7fe3e5facd7f8eee82edd0f8",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/ballast_gravel_normal.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 86.9,
+      "after_kb": 86.9,
+      "sha256": "9ff8a5cd8974373a673ad5ec2bad4af849456095e18d84851e57c1f843be8b0b",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/ballast_gravel_rough.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 16.1,
+      "after_kb": 16.1,
+      "sha256": "f414ba8e57047a7046ada6834dabbe6333d2c6a794857cf3044d9e2c5a13e9e8",
+      "pass": true,
+      "errors": []
+    },
+    {
       "file": "assets/textures/pbr/ceramic_tile_albedo.webp",
       "dimensions": "1024x1024",
       "max_edge": 1024,
@@ -6515,6 +6993,66 @@
       "before_kb": 0.8,
       "after_kb": 0.8,
       "sha256": "17fcf1b1fcc00f19280b6fd2739df252c653c7a099ed9f08f61780ccbde2744b",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/concrete_slabs_albedo.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 3.7,
+      "after_kb": 3.7,
+      "sha256": "f2cba62faff814118d4f59e8ee2cac371755da032068460f8c33ee49a004b862",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/concrete_slabs_normal.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 2.9,
+      "after_kb": 2.9,
+      "sha256": "9dd878d12622a5a31790f05e5d96679e7de59f52021debfeafce3a51cdb01f27",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/concrete_slabs_rough.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 2.3,
+      "after_kb": 2.3,
+      "sha256": "ed08fdf4ac211806f45c92de93cdbc208d24f47ac538fc3048233dde193dd781",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/corrugated_steel_albedo.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 4.8,
+      "after_kb": 4.8,
+      "sha256": "98258c4085a07d543d018002dd75c3cbde813d8ec373315185d25f439d358298",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/corrugated_steel_normal.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 5.2,
+      "after_kb": 5.2,
+      "sha256": "bedab61a5c30af71fb1d7f78db5c142e026fe2c3906ce9acbf5a41c55cc20d5d",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/corrugated_steel_rough.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 4.6,
+      "after_kb": 4.6,
+      "sha256": "f15312e0eef010009f6a2dc0b9ced95855026252440c926899f73054c7211917",
       "pass": true,
       "errors": []
     },
@@ -6579,6 +7117,76 @@
       "errors": []
     },
     {
+      "file": "assets/textures/pbr/detail_asphalt_grit_normal.webp",
+      "dimensions": "256x256",
+      "max_edge": 1024,
+      "before_kb": 29.1,
+      "after_kb": 29.1,
+      "sha256": "9597ddb352afd26cc9130cb45f00dff6ddebfc930fec4cf1ef2694a0166279a7",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/detail_plaster_brick_normal.webp",
+      "dimensions": "256x256",
+      "max_edge": 1024,
+      "before_kb": 29.4,
+      "after_kb": 29.4,
+      "sha256": "8c22e13f2ff7aa0bc0f46d3242e8074e244942fbf15f36de5ba7fc168abaae89",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/detail_skin_cloth_normal.webp",
+      "dimensions": "256x256",
+      "max_edge": 1024,
+      "before_kb": 30.7,
+      "after_kb": 30.7,
+      "sha256": "0a67dd5502b4d7f2c33aa2496662594fd74c1a13f94590641dc04820dcef3139",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/detail_wood_bark_normal.webp",
+      "dimensions": "256x256",
+      "max_edge": 1024,
+      "before_kb": 10.6,
+      "after_kb": 10.6,
+      "sha256": "0dd30fffbd862e81df6dc83d98a04b018e61e0286b2c83eb9f09a8352ca0ed4e",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/factory_soot_brick_albedo.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 5.9,
+      "after_kb": 5.9,
+      "sha256": "72541aa120a22b02ccb02df7b115b39f84df0d42b97ee7d4603b690ba1b944e9",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/factory_soot_brick_normal.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 19.0,
+      "after_kb": 19.0,
+      "sha256": "0dda3e5d0f8ebe1fe76ea643c2e977c2170dbd2805106cf3ebf7a22dd5793a38",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/factory_soot_brick_rough.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 4.4,
+      "after_kb": 4.4,
+      "sha256": "7c48351bb80cf530d52c54b1fd0fa3de5590b5f6b342af15e3468aca326ec6d8",
+      "pass": true,
+      "errors": []
+    },
+    {
       "file": "assets/textures/pbr/manhole_cast_iron_albedo.webp",
       "dimensions": "512x512",
       "max_edge": 1024,
@@ -6605,6 +7213,36 @@
       "before_kb": 68.5,
       "after_kb": 68.5,
       "sha256": "60d3db9e47aaed8ffb1a5256789d60afef65dacb85da3c21071a6f8a4ec05346",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/mint_hospital_tile_albedo.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 8.8,
+      "after_kb": 8.8,
+      "sha256": "d1f1000297b88bd2498ba8d1ccaa4651115717102655cfeb7a5dc4ea02bcd79f",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/mint_hospital_tile_normal.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 17.0,
+      "after_kb": 17.0,
+      "sha256": "498311103f1934da80b21f7fe70496ed4f99c05ec5f503e5cd47f057dfe1616a",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/mint_hospital_tile_rough.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 7.5,
+      "after_kb": 7.5,
+      "sha256": "39aee6e81aaeaee2f6070dab53a5e42391474fe631e251a4fe7d41093c56501c",
       "pass": true,
       "errors": []
     },
@@ -6699,6 +7337,336 @@
       "errors": []
     },
     {
+      "file": "assets/textures/pbr/photo_alder_bark_albedo.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 65.5,
+      "after_kb": 65.5,
+      "sha256": "9d849439186e206ac66cf048ae85d4afd219ed3f6f278ab0adf50c3925d57852",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_alder_bark_height.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 172.2,
+      "after_kb": 172.2,
+      "sha256": "806e48b950958fdaff368c15b879405a245cbd7737539ba400e62664032c06b8",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_alder_bark_normal.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 310.0,
+      "after_kb": 310.0,
+      "sha256": "d98480ecf8d3be26bdce220c7145bc0513889f738dbb2a1ab915c831efdb0f08",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_alder_bark_orm.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 114.1,
+      "after_kb": 114.1,
+      "sha256": "1d66954800ca4ed65171e615f704c289e1a733e7d3e43fa515cef5b828856253",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_birch_bark_albedo.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 34.7,
+      "after_kb": 34.7,
+      "sha256": "1a6adc09e80efe4364fcf812328870b4050cbf1fda7f563dbba5b3d4dc2bc6cb",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_birch_bark_height.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 33.2,
+      "after_kb": 33.2,
+      "sha256": "f883b964401237b6deb6465c2b59a26f51b8450e321ed3d97c2d5e654ab2378c",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_birch_bark_normal.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 79.1,
+      "after_kb": 79.1,
+      "sha256": "82c36829cd96a970d7cfcb315ef0eab2005114c6e308b4c36f3ba96de2771da1",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_birch_bark_orm.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 18.4,
+      "after_kb": 18.4,
+      "sha256": "76b832b61d864a2747644a9b47f07ea204b1d0ecc5d124924e8a9f5a8be8823e",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_cast_iron_albedo.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 20.5,
+      "after_kb": 20.5,
+      "sha256": "2013f1d78b9e660a436bce1abfbe962fee60191aa8e5bae26c474d9efabb7437",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_cast_iron_normal.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 96.9,
+      "after_kb": 96.9,
+      "sha256": "4a1daf793a684e5b4fe2f7b48a71a70df3be5908f6aca505f7923a765fcd59cd",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_cast_iron_orm.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 22.6,
+      "after_kb": 22.6,
+      "sha256": "d9f1541480aafc88d64ee3a1d5faa5b0bffe03f7c900c4157dd48d35376aed5d",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_cream_plaster_albedo.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 17.1,
+      "after_kb": 17.1,
+      "sha256": "b08db8cef6e3a3ec20d053bdabac1863bf87fb7074e3701455a15da0b30b4376",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_cream_plaster_normal.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 84.8,
+      "after_kb": 84.8,
+      "sha256": "6fd8d85376ad4e777360fbfe4505a76b11f749f3f34ab02c4f39f07a5280d269",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_cream_plaster_orm.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 9.6,
+      "after_kb": 9.6,
+      "sha256": "6db06f10d70c53f0a5452f8fbfe2900c9cf74adc4b07b775ab74691caeb672ec",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_cream_plaster_rough.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 7.3,
+      "after_kb": 7.3,
+      "sha256": "7c8e1be971fd0582e975731ba1a4ac0a7a13d391b2efbf252e74e3848f6b7a37",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_decal_mud_threshold.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 106.1,
+      "after_kb": 106.1,
+      "sha256": "c82e4177799762557ef51083739bdda755b51fd1754ade6f67fe474bab8b69a7",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_decal_poster_1980s.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 17.4,
+      "after_kb": 17.4,
+      "sha256": "20b66d4ebf3e19adcb06bb05a7c03dcc8238a85a722e051efe0c640977a9d414",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_decal_wall_wick.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 26.0,
+      "after_kb": 26.0,
+      "sha256": "2f62c8ccea979b0f725f9f496a03b0e4feb87105a2594c8bff43f048641217db",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_decal_wet_leaves.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 13.5,
+      "after_kb": 13.5,
+      "sha256": "b1a6b3f6eda28dff8b75e3e68e7d73374d426e3092e3a527771eca0ad64b6d10",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_red_enamel_metal_albedo.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 29.2,
+      "after_kb": 29.2,
+      "sha256": "cd814bcbdb786ad96103f42f202b6a34a05ed6b8e208dd3868bed8cb80142164",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_red_enamel_metal_normal.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 18.3,
+      "after_kb": 18.3,
+      "sha256": "a638f820b3dd163b37c5f952370e8a9166778cfa23630f431c7dc9e57f29a3d1",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_red_enamel_metal_orm.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 28.9,
+      "after_kb": 28.9,
+      "sha256": "fed20a1a1fa2b78f33c87d92ec904aa757c858ade5e033eded5017668a8d14f6",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_sage_siding_albedo.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 13.4,
+      "after_kb": 13.4,
+      "sha256": "0bba45d9808f2968f635404d7e46d20b07f3b466ded7cca084a00278cbbaee04",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_sage_siding_normal.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 54.0,
+      "after_kb": 54.0,
+      "sha256": "5ff6bf41f56593d32a5e8e6cb064f9d826653ccc67d436540074ba0a38905fdd",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_sage_siding_orm.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 17.2,
+      "after_kb": 17.2,
+      "sha256": "6dab86be08ea238903b4297cac03f0db38edba03a9b69891b698f116760656f2",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_sage_siding_rough.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 11.5,
+      "after_kb": 11.5,
+      "sha256": "029bcc5ff38f27ef488de981035ddc41d30917654bb21cca192fd186d281a60e",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_wet_brick_albedo.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 37.9,
+      "after_kb": 37.9,
+      "sha256": "548c215043157cb60dcb8c0b3fd653239c01fdb785374d683a54a8247fd96bf5",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_wet_brick_height.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 32.5,
+      "after_kb": 32.5,
+      "sha256": "91397c426c0fdef0206641c74dbba3a1889e7d0ff578a508ed6d1b144e40a229",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_wet_brick_normal.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 224.5,
+      "after_kb": 224.5,
+      "sha256": "918ab270d9a5f9be0b34a39e988b4361977f90964d867009ab5a3e403872ca34",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_wet_brick_orm.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 57.2,
+      "after_kb": 57.2,
+      "sha256": "91f6a678714243280b676fe0dd191e482685ce1b73c99f3fcbf07ce9ab83d9e1",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_wood_slats_albedo.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 30.3,
+      "after_kb": 30.3,
+      "sha256": "a95f84ac09015a044eb03e5def9e5b08e2e09801a27d90eb0df0ef159a5b6352",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_wood_slats_normal.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 59.6,
+      "after_kb": 59.6,
+      "sha256": "c13df0a6dada455244d65496e0f4c62a25ef7d932654466c83784073d25f98d8",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/photo_wood_slats_orm.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 22.1,
+      "after_kb": 22.1,
+      "sha256": "81081cd471ebc7f40abec67ed0d1dbec860568a3ae41970ef08c7747bb085a7c",
+      "pass": true,
+      "errors": []
+    },
+    {
       "file": "assets/textures/pbr/plywood_albedo.webp",
       "dimensions": "1024x1024",
       "max_edge": 1024,
@@ -6729,6 +7697,66 @@
       "errors": []
     },
     {
+      "file": "assets/textures/pbr/red_brick_school_albedo.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 11.7,
+      "after_kb": 11.7,
+      "sha256": "0c3cee2744ec7c117f8aca829460b752b2d382280a86f164e2b1dad4c179e546",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/red_brick_school_normal.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 17.8,
+      "after_kb": 17.8,
+      "sha256": "5b20685c4b9a000e2fde282055856faa8b353db39ac642eb2e4aca0dbffc59b4",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/red_brick_school_rough.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 5.6,
+      "after_kb": 5.6,
+      "sha256": "706cc31ca2ceba020561c7ed48651b79355e6c619eeb4ace958869c2eb41d727",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/ribbed_concrete_albedo.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 3.8,
+      "after_kb": 3.8,
+      "sha256": "fc03f75566c86d43a6f1ff27ff4ddc292e675ccf0cc2abfafe852905891c52e6",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/ribbed_concrete_normal.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 3.7,
+      "after_kb": 3.7,
+      "sha256": "13ed2ce07efabb4a3aded5ea02c3b159c668066432f8847f72e935ffd6083542",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/ribbed_concrete_rough.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 2.4,
+      "after_kb": 2.4,
+      "sha256": "a3b450ffd27162ad37c94c2241596667d3ca13c426e2f893608c02dce9bc25c3",
+      "pass": true,
+      "errors": []
+    },
+    {
       "file": "assets/textures/pbr/rusted_metal_albedo.webp",
       "dimensions": "1024x1024",
       "max_edge": 1024,
@@ -6755,6 +7783,66 @@
       "before_kb": 28.2,
       "after_kb": 28.2,
       "sha256": "b6faced6c10acf14cbdbb698d3a7a8aae132cc1eedd3446e7bfe55936b4449a9",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/slate_stone_albedo.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 4.2,
+      "after_kb": 4.2,
+      "sha256": "e044826b15c2e4c4d9c5b3c2a50b09466fed99b03fb9624fe4d9f07e14280247",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/slate_stone_normal.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 6.2,
+      "after_kb": 6.2,
+      "sha256": "be3f99f8573d9bd0ec99908af848e7cabfe7fcfedbfc0d40aa2e7af9cc55d2cc",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/slate_stone_rough.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 3.8,
+      "after_kb": 3.8,
+      "sha256": "fd4f58d3b28ce5f85dd8d932421a06dcd65d639454375156f562db091f65e395",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/starukha_albedo.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 68.3,
+      "after_kb": 68.3,
+      "sha256": "dcd22d49c6da0462342063c356aa5c67714da8af9ac99935e26483ef0d4b9179",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/starukha_normal.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 346.0,
+      "after_kb": 346.0,
+      "sha256": "434daa52d8ac929800799d8a8d42c5b23785659b7d2e192009821a84d8cbdcdd",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/starukha_orm.webp",
+      "dimensions": "1024x1024",
+      "max_edge": 1024,
+      "before_kb": 161.3,
+      "after_kb": 161.3,
+      "sha256": "95eb5d1df2ed42a4581c0cab566010fd9726625e1650a27c841e6106af07be8d",
       "pass": true,
       "errors": []
     },
@@ -6815,6 +7903,36 @@
       "before_kb": 84.9,
       "after_kb": 84.9,
       "sha256": "2c89fb31c8d2888b5c84bac953c1a9906b72d7fb0e2a670b102a287024548fb7",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/wood_siding_albedo.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 8.1,
+      "after_kb": 8.1,
+      "sha256": "b726fb13049568e95979617d16847add5b8d17360e2d5ee58dff9bf2fba080aa",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/wood_siding_normal.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 4.0,
+      "after_kb": 4.0,
+      "sha256": "cebe02b4f5cf6cb90bfcbf39da7e55b5aa34af6fceb42a773d8428370773f82e",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/pbr/wood_siding_rough.webp",
+      "dimensions": "512x512",
+      "max_edge": 1024,
+      "before_kb": 6.8,
+      "after_kb": 6.8,
+      "sha256": "cf9a8052ddd27c9e0ac011e3b1852b7f61fe1005b36b1506ae634bee3b87a00c",
       "pass": true,
       "errors": []
     },
@@ -7005,6 +8123,16 @@
       "before_kb": 46.7,
       "after_kb": 46.7,
       "sha256": "dad16482c42027ac5e51530148796b868ec032c4b14db1a894c8b5f1e2327c8d",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "assets/textures/portraits_v2/starukha_full_512x768.webp",
+      "dimensions": "512x768",
+      "max_edge": 1024,
+      "before_kb": 24.6,
+      "after_kb": 24.6,
+      "sha256": "511503c1ace9ce8a7939e853f9d2dfb0b8974e141993e1a30d76b308c6f3ba37",
       "pass": true,
       "errors": []
     },
@@ -8069,12 +9197,32 @@
       "errors": []
     },
     {
+      "file": "store/feature-graphic-ru.png",
+      "dimensions": "1024x500",
+      "max_edge": 1024,
+      "before_kb": 624.4,
+      "after_kb": 624.4,
+      "sha256": "296f0171de8b97c56d8bf21430853a415a0eadc22084daff8a853d9cc215d4f5",
+      "pass": true,
+      "errors": []
+    },
+    {
+      "file": "store/feature-graphic.png",
+      "dimensions": "1024x500",
+      "max_edge": 1024,
+      "before_kb": 619.6,
+      "after_kb": 619.6,
+      "sha256": "8d3299d76312520608e060527e880dec494ad011374e178bb54c742e4a1bf902",
+      "pass": true,
+      "errors": []
+    },
+    {
       "file": "store/icon-512.png",
       "dimensions": "512x512",
       "max_edge": 1024,
-      "before_kb": 244.7,
-      "after_kb": 244.7,
-      "sha256": "22668938f492c3e575001ccb95db25e3949797225e22df970693ca897f4e0804",
+      "before_kb": 433.1,
+      "after_kb": 433.1,
+      "sha256": "d2093fef69ee6a431c4d0bdd3bb1a78843b1a1e2df3931a852b054397ce9128f",
       "pass": true,
       "errors": []
     },

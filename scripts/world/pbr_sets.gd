@@ -37,6 +37,18 @@ const SURFACE_SCALE := {
 # Depth of the baked height in hundredths of a tile. The engine skips it on triplanar materials.
 const PARALLAX := {"photo_wet_brick": 1.9, "photo_birch_bark": 0.9, "photo_alder_bark": 1.1}
 
+# What the close relief of a set is made of; these are the surfaces a player stands against.
+const _GRAIN := preload("res://assets/textures/pbr/detail_wood_bark_normal.webp")
+const _SAND := preload("res://assets/textures/pbr/detail_plaster_brick_normal.webp")
+const DETAIL := {
+	"photo_wood_slats": _GRAIN,
+	"photo_birch_bark": _GRAIN,
+	"photo_alder_bark": _GRAIN,
+	"photo_cream_plaster": _SAND,
+	"cracked_concrete": _SAND,
+}
+const _CLOSE := preload("res://assets/shaders/prop_detail.gdshader")
+
 static func _resolve_tex(base_no_ext: String) -> String:
 	var wp: String = base_no_ext + ".webp"
 	if ResourceLoader.exists(wp):
@@ -111,3 +123,33 @@ static func apply(mat: StandardMaterial3D, set_name: String) -> StandardMaterial
 	mat.uv1_triplanar = true
 	mat.uv1_scale = Vector3.ONE * profile.x
 	return mat
+
+## The same surface with pores, sand or grain on it at arm's length. Call it last: it copies what the caller has set. The shader drops the
+## small relief and the parallax by itself where `mobile_fast` is on, so a change of the graphics tier needs nothing from here.
+static func detailed(mat: StandardMaterial3D, set_name: String) -> Material:
+	if not DETAIL.has(set_name) or mat.albedo_texture == null:
+		return mat
+	var close := ShaderMaterial.new()
+	close.shader = _CLOSE
+	close.set_shader_parameter(&"tint", mat.albedo_color)
+	close.set_shader_parameter(&"albedo_tex", mat.albedo_texture)
+	close.set_shader_parameter(&"normal_tex", mat.normal_texture)
+	close.set_shader_parameter(&"normal_scale", mat.normal_scale)
+	close.set_shader_parameter(&"scale", mat.uv1_scale.x)
+	close.set_shader_parameter(&"own_uv", not mat.uv1_triplanar)
+	close.set_shader_parameter(&"specular", 0.0 if mat.specular_mode == BaseMaterial3D.SPECULAR_DISABLED else mat.metallic_specular)
+	close.set_shader_parameter(&"detail_normal", DETAIL[set_name])
+	if set_name == "photo_birch_bark":
+		close.set_shader_parameter(&"detail_across", true)
+		close.set_shader_parameter(&"detail_depth", 0.55)
+	if mat.ao_texture != null:
+		close.set_shader_parameter(&"orm_tex", mat.ao_texture)
+	else:
+		close.set_shader_parameter(&"rough_tex", mat.roughness_texture)
+		close.set_shader_parameter(&"rough", mat.roughness)
+		close.set_shader_parameter(&"metal", mat.metallic)
+		close.set_shader_parameter(&"packed", false)
+	if mat.heightmap_texture != null:
+		close.set_shader_parameter(&"height_tex", mat.heightmap_texture)
+		close.set_shader_parameter(&"height_scale", mat.heightmap_scale * 0.01)
+	return close

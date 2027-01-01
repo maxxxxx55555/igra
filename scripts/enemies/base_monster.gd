@@ -42,6 +42,8 @@ const INTERRUPT_STATES: Array[int] = [State.STUN, State.DEAD, State.FLEE]
 @export var stun_duration: float = 2.0
 @export var flee_duration: float = 3.0
 @export var light_flee: bool = true
+## Where a beam has to land to light this body, in metres over its origin. A low body is missed by the height of a man.
+var beam_height := 1.0
 
 var ai_state: State = State.IDLE
 var hp: float = 0.0
@@ -307,11 +309,12 @@ func _ready() -> void:
 		_telegraph = load("res://scripts/enemies/monster_telegraph.gd").new()
 		_telegraph.name = "MonsterTelegraph"
 		add_child(_telegraph)
-	# B-AUD-08: Distinct species-specific critical attack vocal bank across all 12 monsters (>= 400 ms cue).
+	# B-AUD-08: Distinct species-specific critical attack vocal bank across all 13 monsters (>= 400 ms cue).
 	const WARN_SFX_BY_ID := {
 		&"rotter": "res://assets/audio/sfx/mon_rotter_attack.ogg",
 		&"crawler": "res://assets/audio/sfx/monster_crawler_scrape.ogg",
 		&"hunter": "res://assets/audio/sfx/mon_hunter_roar.ogg",
+		&"starukha": "res://assets/audio/sfx/mon_starukha_tell.ogg",
 		&"hound": "res://assets/audio/sfx/mon_hound_attack.ogg",
 		&"watcher": "res://assets/audio/sfx/mon_watcher_scream.ogg",
 		&"sharpshooter": "res://assets/audio/sfx/mon_sniper_attack.ogg",
@@ -659,7 +662,7 @@ func _update_light_exposure(delta: float) -> void:
 		_set_eye_glint(_eyes_catch_lamps(p))
 		return
 	# the beam must reach the monster, point at it (its cone) and not be shaded by a wall; the bots aim by yaw since rc14
-	var to_monster: Vector3 = global_position + Vector3(0.0, 1.0, 0.0) - fl.global_position
+	var to_monster: Vector3 = global_position + Vector3(0.0, beam_height, 0.0) - fl.global_position
 	var dist_sq: float = to_monster.length_squared()
 	var in_cone: bool = dist_sq < fl.spot_range * fl.spot_range and (-fl.global_transform.basis.z).angle_to(to_monster) <= deg_to_rad(fl.spot_angle)
 	if not in_cone:
@@ -736,7 +739,7 @@ func is_perceptible() -> bool:
 	if cam == null:
 		return false
 	# C-PERF-01: Cheap frustum check ALWAYS runs outside cache (fixes 1-tick stale result on 180 deg same-tick turn!).
-	var chest := global_position + Vector3(0.0, 1.0, 0.0)
+	var chest := global_position + Vector3(0.0, beam_height, 0.0)
 	if not cam.is_position_in_frustum(chest):
 		return false
 	# A toggle and a hit can arrive between two lighting updates.

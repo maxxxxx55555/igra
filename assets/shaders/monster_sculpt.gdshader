@@ -49,6 +49,15 @@ uniform float ichor : hint_range(0.0, 1.0) = 0.4;
 uniform sampler2D lamp_map : filter_linear, repeat_disable, hint_default_black;
 uniform vec4 lamp_rect = vec4(0.0, 0.0, 0.01, 0.01);
 uniform vec3 lamp_light = vec3(0.0);
+// A creature baked from a full sculpt (tools/blender/build_starukha_monster.py) brings its own colour, normal and occlusion-roughness maps in
+// place of the vertex pigment and the relief: three reads as well, and every reaction below stays the same.
+uniform bool baked = false;
+uniform sampler2D skin_albedo : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D skin_normal : hint_normal, filter_linear_mipmap, repeat_disable;
+uniform sampler2D skin_orm : filter_linear_mipmap, repeat_disable;
+#include "res://assets/shaders/micro_detail.gdshaderinc"
+uniform float detail_tile = 14.0;
+uniform float detail_depth = 0.55;
 
 const float GRIT_M = 0.0022;
 // Depth of a black seam in texels of the map.
@@ -89,6 +98,9 @@ void vertex() {
 	skin_tint = mix(vec3(light), skin_tint, chroma) * balance * ((1.0 - 0.45 * even) / (1.0 + (knee + 16.0 * even) * light));
 	// Black cloth and burnt crust would swallow every light past a few metres. Nothing wet is that black: far off they keep a dull floor.
 	skin_tint += vec3(0.0260, 0.0285, 0.0320) * smoothstep(3.0, 7.0, away);
+	if (baked) {
+		skin_tint = balance * (pigment * give);
+	}
 	street = vec3(0.0);
 	if (lamp_light.r > 0.0) {
 		vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -123,17 +135,32 @@ void fragment() {
 	float bias = mix(-0.8, 0.4, blur) + 1.6 * melt;
 	float stride = 1.0 + 1.5 * blur;
 	vec2 texel = stride / size;
-	vec3 c = texture(relief, UV, bias).rgb;
-	vec3 cx = texture(relief, UV + vec2(texel.x, 0.0), bias).rgb;
-	vec3 cy = texture(relief, UV + vec2(0.0, texel.y), bias).rgb;
-	float y = luma(c);
-	float dirt = clamp((y - 0.5) * 6.0, -1.0, 1.0);
-	float swell = (c.b - y) * 3.0;
-	float high = clamp(0.5 + 0.5 * swell, 0.0, 1.0);
-	float wet = clamp((c.r - y) * 2.85 + 0.5, 0.0, 1.0);
-	vec2 lx = vec2(luma(cx), luma(cy));
-	vec2 slope = ((vec2(cx.b, cy.b) - lx) * 3.0 - vec2(swell)) * relief_span + (lx - vec2(y)) * 6.0 * CUT;
-	slope *= bump * (1.0 - 0.5 * blur) * (1.0 - 0.9 * melt) / stride;
+	vec2 slope;
+	float dirt = 0.0;
+	float swell = 0.0;
+	float high = 0.5;
+	float wet = 0.0;
+	vec3 map = vec3(1.0, 0.9, 0.0);
+	if (baked) {
+		vec2 lean = texture(skin_normal, UV).rg * 2.0 - 1.0;
+		slope = vec2(-lean.x, lean.y) * bump / sqrt(max(1.0 - dot(lean, lean), 0.06));
+		slope /= max(1.0, length(slope) / 1.2);
+		map = texture(skin_orm, UV).rgb;
+	} else {
+		vec3 c = texture(relief, UV, bias).rgb;
+		vec3 cx = texture(relief, UV + vec2(texel.x, 0.0), bias).rgb;
+		vec3 cy = texture(relief, UV + vec2(0.0, texel.y), bias).rgb;
+		float y = luma(c);
+		dirt = clamp((y - 0.5) * 6.0, -1.0, 1.0);
+		swell = (c.b - y) * 3.0;
+		high = clamp(0.5 + 0.5 * swell, 0.0, 1.0);
+		wet = clamp((c.r - y) * 2.85 + 0.5, 0.0, 1.0);
+		vec2 lx = vec2(luma(cx), luma(cy));
+		slope = ((vec2(cx.b, cy.b) - lx) * 3.0 - vec2(swell)) * relief_span + (lx - vec2(y)) * 6.0 * CUT;
+		slope *= bump * (1.0 - 0.5 * blur) * (1.0 - 0.9 * melt) / stride;
+	}
+	vec3 weave = micro_detail(UV * detail_tile, ux * detail_tile, uy * detail_tile, VERTEX.z);
+	slope += vec2(-weave.x, weave.y) * detail_depth;
 
 	vec3 n = normalize(NORMAL);
 	vec3 px = dFdx(VERTEX);
@@ -156,6 +183,11 @@ void fragment() {
 		grit *= min(1.0, 0.9 / max(length(grit), 1e-4));
 	}
 	n = normalize(n - (t * slope.x + s * slope.y) * inv - grit);
+	if (baked) {
+		// What the eye can see the torch beside it can reach: no thread of a fold turns right away from both, or grazing cloth is soot.
+		vec3 eye = normalize(VIEW);
+		n = normalize(n + eye * max(0.0, 0.22 - dot(n, eye)));
+	}
 	// Every rag of a black mass has a side of its own, and at spotting range each of them is one pixel of light or of dark. There the light
 	// goes by the hull round all of them.
 	vec3 smooth_n = normalize(NORMAL);
@@ -165,7 +197,7 @@ void fragment() {
 		smooth_n = normalize(mix(smooth_n, hull, 0.85 * mass));
 		n = normalize(mix(n, hull, 0.85 * mass));
 	}
-	float open = COLOR.a;
+	float open = baked ? map.r : COLOR.a;
 	float pit = mix(smoothstep(-0.95 - soft, -0.15 + soft, dirt + 0.5 * swell), 0.82, 0.85 * melt);
 	// P1-04.07: Softer transitions & restrained contrast prevent gravel/debris speckle on cloth and flesh.
 	float worn = mix(smoothstep(-0.55 - soft, 0.22 + soft, dirt - grime + 0.28 * (fine - 0.5)), 0.76, 0.85 * melt);
@@ -192,10 +224,22 @@ void fragment() {
 		soak = max(soak, run);
 	}
 	tone *= mix(1.0, 0.58, soak);
+	if (baked) {
+		tone = texture(skin_albedo, UV).rgb;
+		float pale = smoothstep(0.018, 0.034, luma(tone));
+		// The same night as for the others: hue sinks, and past a few metres nothing wet is quite black.
+		// The pale parts are held back by the same knee, or a face an arm away burns out in the torch.
+		tone = mix(vec3(luma(tone)), tone, chroma) * skin_tint / (1.0 + knee * luma(tone) * skin_tint) + vec3(0.0260, 0.0285, 0.0320) * smoothstep(3.0, 7.0, -VERTEX.z);
+		// Bare skin by its polish; where wool turns into mud the polish passes the same value, but never as pale.
+		worn = smoothstep(0.38, 0.45, map.g) * smoothstep(0.72, 0.62, map.g) * pale;
+		soak = smoothstep(0.42, 0.24, map.g);
+	}
 	// The attack warning: blood comes up under the hide, most of it in the low places, and the cords that draw the blow stand out of it, pale and
 	// running wet. All of it is pigment and polish: no light, no warning.
 	float cord = warn * smoothstep(0.50, 0.80, high) * smoothstep(0.25, 0.70, open);
-	tone = mix(tone, vec3(dot(tone, vec3(0.35, 0.45, 0.20))) * vec3(1.55, 0.46, 0.32), warn * mix(0.56, 0.20, worn));
+	// Clothes have no blood to show: on a dressed body only the bare skin flushes.
+	float flush = baked ? 0.26 * worn : mix(0.56, 0.20, worn);
+	tone = mix(tone, vec3(dot(tone, vec3(0.35, 0.45, 0.20))) * vec3(1.55, 0.46, 0.32), warn * flush);
 	tone *= 1.0 + 0.85 * cord - 0.30 * warn * (1.0 - high);
 	soak = max(soak, 0.85 * cord);
 	float hit = wound * (1.0 - smoothstep(0.05, 0.42, distance(rest, wound_at) + 0.16 * fine));
@@ -203,7 +247,11 @@ void fragment() {
 	soak = max(soak, hit);
 	ALBEDO = tone;
 	ROUGHNESS = clamp(mix(mix(0.95, 0.86, open), mix(0.56, 0.36, high), soak) + 0.08 * (fine - 0.5) + 0.24 * blur * soak, 0.32, 1.0);
-	SPECULAR = mix(0.16, gloss, soak);
+	if (baked) {
+		ROUGHNESS = clamp(mix(map.g, 0.36, hit), 0.08, 1.0);
+	}
+	ROUGHNESS = clamp(ROUGHNESS + weave.z, 0.08, 1.0);
+	SPECULAR = mix(baked ? 0.07 : 0.16, gloss, soak);
 	METALLIC = 0.0;
 	// Past arm's length the hollows let go of half their depth, or a body at fighting range is a hole cut in the street.
 	float off = smoothstep(3.0, 8.0, -VERTEX.z);
@@ -263,7 +311,7 @@ void fragment() {
 	if (!mobile_fast && (lamp_light.r > 0.0 || moon > 0.0)) {
 		float sss_edge = 0.35 + 0.65 * (1.0 - clamp(dot(n, normalize(VIEW)), 0.0, 1.0));
 		float sss_mask = (1.0 - mass) * open * (0.40 + 0.60 * worn) * sss_edge;
-		BACKLIGHT = vec3(0.58, 0.14, 0.09) * sss_mask;
+		BACKLIGHT = vec3(0.58, 0.14, 0.09) * (sss_mask * (baked ? worn : 1.0));
 	} else {
 		BACKLIGHT = vec3(0.0);
 	}

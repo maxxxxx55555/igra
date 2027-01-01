@@ -396,6 +396,7 @@ ENEMY_RUNNER,Runner,Бегун
 ENEMY_SLASHER,Slasher,Секач
 ENEMY_SNIPER,Sniper,Снайпер
 ENEMY_SPITTER,Spitter,Плевун
+ENEMY_STARUKHA,The Old Woman,Старуха
 ENEMY_WANDERER,Wanderer,Бродяга
 ENEMY_WHELP,Whelp,Детёныш
 EVENTS_TITLE,Dispatches,Сводки
@@ -854,6 +855,7 @@ MONSTER_DESC_HUNTER,It returns to the last place it heard your steps.,"Он ве
 MONSTER_DESC_ROTTER,"Slow and hard to kill. It sees in every direction, ignores light and poisons you on contact.","Медлителен и живуч. Видит всё вокруг, света не боится. Одного касания хватит, чтобы отравиться."
 MONSTER_DESC_SHADOW,Keep the beam on it. The light kills it.,Не выпускай Тень из луча. Свет её убивает.
 MONSTER_DESC_SHARPSHOOTER,Fires from cover. Move closer and it falls back.,Стреляет из укрытия. Подойдёшь ближе — отступит.
+MONSTER_DESC_STARUKHA,"Lies without a move by booths, payphones and trees until a beam or a close step wakes her. Then she comes on her hands. Get away while she rests between hauls.","Лежит без движения у будок, таксофонов и деревьев, пока её не разбудит луч или близкий шаг. Потом ползёт на руках. Уходи, пока она отдыхает между рывками."
 MONSTER_DESC_TVAR,Light slows it. Land a full combo to make it stagger.,Свет замедляет Тварь. Пошатнётся она лишь после полной серии ударов.
 MONSTER_DESC_WATCHER,It stands still and sees only a narrow strip ahead. Cross it and the alarm goes up.,Стоит на месте. Видит только прямо перед собой. Попадёшься на глаза — поднимет тревогу.
 MONSTER_DESTROYER,Destroyer,Разрушитель
@@ -862,6 +864,7 @@ MONSTER_HUNTER,Hunter,Охотник
 MONSTER_ROTTER,Rotter,Гнилец
 MONSTER_SHADOW,Shadow,Тень
 MONSTER_SHARPSHOOTER,Sharpshooter,Стрелок
+MONSTER_STARUKHA,The Old Woman,Старуха
 MONSTER_TVAR,Tvar,Тварь
 MONSTER_WATCHER,Watcher,Наблюдатель
 MUSIC,Music,Музыка

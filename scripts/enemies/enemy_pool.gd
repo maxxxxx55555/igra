@@ -21,15 +21,16 @@ const BURNER: PackedScene = preload("res://scenes/enemies/burner_3d.tscn")
 const ROTTER: PackedScene = preload("res://scenes/enemies/rotter_3d.tscn")
 const HOUND: PackedScene = preload("res://scenes/enemies/hound_3d.tscn")
 const TVAR: PackedScene = preload("res://scenes/enemies/tvar_3d.tscn")
+const STARUKHA: PackedScene = preload("res://scenes/enemies/starukha_3d.tscn")
 const DEFAULT_ENEMY_SCENE: PackedScene = SHADOW
 
 ## Состав по районам. Порядок = порядок появления на точках спавна, поэтому
 ## первым идёт «фоновый» тип района, дальше — редкие и опасные.
 ## Hounds run in pairs from the gas station on: the six of q_kill_squad must be met on one normal walk through the city.
 const ROSTER_BY_DISTRICT: Dictionary = {
-	&"suburbs":       [SHADOW, SHADOW, CRAWLER],
-	&"residential":   [SHADOW, CRAWLER, CRAWLER, ROTTER],
-	&"park":          [SHADOW, CRAWLER, HUNTER, HOUND, ROTTER],
+	&"suburbs":       [SHADOW, STARUKHA, CRAWLER],
+	&"residential":   [SHADOW, CRAWLER, STARUKHA, ROTTER],
+	&"park":          [SHADOW, STARUKHA, HUNTER, HOUND, CRAWLER, ROTTER],
 	&"school":        [SHADOW, CRAWLER, WATCHER, SHARPSHOOTER],
 	&"hospital":      [WATCHER, SHADOW, CRAWLER, ROTTER, ROTTER],
 	&"gas_station":   [HUNTER, SHADOW, HOUND, HOUND, CRAWLER, BURNER],
