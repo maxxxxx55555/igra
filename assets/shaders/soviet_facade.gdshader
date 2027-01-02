@@ -113,6 +113,12 @@ void fragment() {
 	vec3 p_dp2 = dFdy(VERTEX);
 	vec2 p_duv1 = dFdx(v_tex);
 	vec2 p_duv2 = dFdy(v_tex);
+	// A wall of cast slabs: every slab wears a cut of the scan of its own, and the seam between two hides the change. No tile comes round again.
+	bool own_cut = !mobile_fast && detail > 0.5 && panel_joint > 0.3 && v_skin < 0.5 && coat < 0.5 && roof < 0.5;
+	if (own_cut) {
+		vec2 slab = floor(vec2((u - 2.3) / 4.4, (y - 1.3) / 2.6) + 0.5);
+		tuv += vec2(hash12(slab + seed * 61.0), hash12(slab.yx + seed * 23.0 + 5.0));
+	}
 	if (!mobile_fast && detail > 1.5 && v_skin < 1.5) {
 		float fade_p = 1.0 - smoothstep(18.0, 26.0, -VERTEX.z);
 		if (fade_p > 0.01) {
@@ -139,7 +145,13 @@ void fragment() {
 		}
 	}
 	// Far away the courses of a wall are finer than the eye: they melt into its tone and do not draw a net over the block.
-	vec3 grain = texture(masonry_albedo, tuv, 2.4 * smoothstep(12.0, 42.0, -VERTEX.z)).rgb;
+	float melt = 2.4 * smoothstep(12.0, 42.0, -VERTEX.z);
+	vec3 grain;
+	if (own_cut) {
+		grain = textureGrad(masonry_albedo, tuv, p_duv1 * exp2(melt), p_duv2 * exp2(melt)).rgb;
+	} else {
+		grain = texture(masonry_albedo, tuv, melt).rgb;
+	}
 	float pore = dot(grain, vec3(0.25, 0.60, 0.15));
 	float aa = fwidth(y) + fwidth(u) + 0.0001;
 	float calm = 1.0 / (1.0 + aa * 14.0);
@@ -150,8 +162,10 @@ void fragment() {
 	float keep = 1.0;
 	float relief = 0.0;
 	vec2 joint = vec2(1.0);
-	vec2 dx = dFdx(tuv);
-	vec2 dy = dFdy(tuv);
+	vec2 dx = own_cut ? p_duv1 : dFdx(tuv);
+	vec2 dy = own_cut ? p_duv2 : dFdy(tuv);
+	float moist = 0.0;  // where rain has soaked into the wall, and where it left its salts when it dried
+	float salt = 0.0;
 	float limit = mix(26.0, 38.0, step(1.5, detail));
 	float near = mobile_fast ? 0.0 : step(0.5, detail) * (1.0 - smoothstep(limit - 8.0, limit, -VERTEX.z));
 	NORMAL_MAP = vec3(0.5, 0.5, 1.0);
@@ -203,7 +217,7 @@ void fragment() {
 			ROUGHNESS = 0.74;
 			SPECULAR = 0.22;
 		}
-		ALBEDO = clamp(base * keep, vec3(0.0), vec3(0.56));
+		ALBEDO = clamp(base * keep, vec3(0.0), vec3(0.50));
 		AO = mix(0.55, 1.0, contact);
 	} else {
 		joint = (fract(vec2((u - 2.3) / 4.4, (y - 1.3) / 2.6) + 0.5) - 0.5) * vec2(4.4, 2.6);
@@ -313,6 +327,19 @@ void fragment() {
 			base *= (1.0 - 0.30 * rain) * (1.0 - 0.34 * ledge) * mix(0.86, 1.0, smoothstep(0.8, 3.8, y));
 			base = mix(base, rust * (0.40 + 0.70 * pore), 0.62 * rusty);
 		}
+		if (!mobile_fast && detail > 0.5 && v_skin < 1.5 && roof < 0.5) {
+			// Weather wider than any tile of the scan: clouds of damp a room across, torn by smaller ones, drawn down from the parapet and up from
+			// the ground. Where such a patch dries, lime blooms on its rim.
+			vec2 spot = vec2(u + seed * 113.0, y);
+			float cloud = drift(spot * vec2(0.21, 0.29));
+			float torn = drift(spot * vec2(0.92, 0.57) + 9.0);
+			float field = 0.60 * cloud + 0.40 * torn + 0.16 * (0.5 - pore) + 0.12 * smoothstep(2.4, 0.3, y) + 0.10 * smoothstep(1.6, 0.0, block_h - y);
+			moist = smoothstep(0.52, 0.72, field);
+			salt = (1.0 - smoothstep(0.0, 0.075 + 0.5 * aa, abs(field - 0.50))) * smoothstep(0.30, 0.62, drift(spot * 3.7 + 3.0) + 0.30 * (pore - 0.4));
+			salt *= (0.35 + 0.65 * smoothstep(3.4, 1.2, y)) * step(coat, 1.5) * (1.0 - cottage * 0.5);
+			base *= mix(vec3(1.06, 1.04, 1.0), vec3(0.70, 0.74, 0.77), moist);
+			base = mix(base, vec3(0.43, 0.44, 0.42) * (0.55 + 0.75 * pore), 0.42 * salt);
+		}
 		// The upper floors of a block stand in the night, not in the street: its windows have to outshine its walls.
 		base *= mix(1.0, 0.52 + pale, smoothstep(3.6, 15.0, y) * (1.0 - cottage));
 		relief = near;
@@ -358,7 +385,11 @@ void fragment() {
 		keep *= mix(0.36, 1.0, kicked) * (1.0 - render_edge * 0.19 * calm);
 		base *= 1.0 - 0.42 * ground_damp;
 
-		ALBEDO = clamp(base * keep, vec3(0.0), vec3(0.56));
+		ALBEDO = clamp(base * keep, vec3(0.0), vec3(0.50));
+		if (mobile_fast || detail < 0.5) {
+			// No relief and no weather here to hold the torch back: an arm away pale plaster burnt out to cream.
+			ALBEDO *= mix(0.66, 1.0, smoothstep(0.5, 3.2, -VERTEX.z));
+		}
 		AO = clamp(mix(0.56, 1.0, contact) - 0.16 * seam * calm - 0.08 * ground_damp, 0.32, 1.0);
 		if (relief > 0.0) {
 			NORMAL_MAP_DEPTH = 0.63 * relief;
@@ -371,16 +402,17 @@ void fragment() {
 			}
 			vec2 slope = clamp(joint * 25.0, vec2(-1.0), vec2(1.0));
 			slope *= 1.0 - smoothstep(vec2(0.018), vec2(0.058 + aa), abs(joint));
-			vec3 sand = micro_detail(tuv * 12.0, dx * 12.0, dy * 12.0, VERTEX.z);
+			vec3 sand = micro_detail(tuv * 12.0, dx * 12.0, dy * 12.0, -6.0 + (VERTEX.z + 8.0) * (8.0 / 7.0));
 			NORMAL_MAP.xy = clamp(NORMAL_MAP.xy + 0.60 * sand.xy - 0.12 * slope * calm * panel_joint * (1.0 - roof) * step(coat, 0.5), vec2(0.0), vec2(1.0));
 			float dry = min(0.98, 0.69 + 0.31 * r_tex);
 			float stone = mix(dry, 0.40 + 0.18 * r_tex, ground_damp);
 			stone = clamp(stone + 0.13 * (pore - 0.5) + 0.09 * seam * calm, 0.36, 0.98);
 			// A lamp or a torch finds the wet streaks on a wall before the wall.
 			stone = mix(stone, 0.36, 0.70 * run);
+			stone = mix(mix(stone, 0.50, 0.55 * moist), 0.95, 0.7 * salt);
 			ROUGHNESS = clamp(mix(0.94, stone, relief * (1.0 - flake)) + sand.z, 0.30, 1.0);
 		}
-		SPECULAR = mix(0.09, 0.32, max(ground_damp, run)) * (1.0 - flake) * relief;
+		SPECULAR = mix(0.09, 0.32, max(max(ground_damp, run), 0.45 * moist)) * (1.0 - flake) * relief;
 	}
 	// The lamp that stands before a wall lays a scallop on it, brightest at the height of a man and gone under the eaves.
 	// It is light, not glow: the masonry shows in it and an unlit wall takes none.

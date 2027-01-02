@@ -1,6 +1,6 @@
 class_name PeriodGlbKit
 extends RefCounted
-## Blender-baked 1980s hero props (tools/blender/build_hero_1980s.py). A GLB carries named
+## Blender-baked 1980s hero props (tools/blender/build_hero_1980s.py, and build_district_heroes_c58.py for the architecture of D4-D11). A GLB carries named
 ## material slots and no pictures; the maps that lie beside it are bound here, once per game.
 ## `mesh(MAILBOX)` is ready to place: front towards +Z, foot at y = 0, no light of its own.
 
@@ -8,6 +8,13 @@ const MAILBOX := &"mailbox_pochta_1980s"
 const FUEL_PUMP := &"fuel_pump_1980s"
 const SPRUCE_PLANTER := &"spruce_planter_1980s"
 const VALVE_WHEEL := &"valve_wheel_1980s"
+const SCHOOL_PORTICO := &"school_portico_1980s"
+const HOSPITAL_CANOPY := &"hospital_canopy_1980s"
+const MILITIA_CHECKPOINT := &"militia_checkpoint_1980s"
+const WAREHOUSE_SHUTTER := &"warehouse_shutter_1980s"
+const PIPE_BRIDGE := &"industrial_pipe_bridge_1980s"
+const TRANSFORMER := &"substation_transformer_1980s"
+const TURBINE_DUCT := &"power_turbine_duct_1980s"
 const _DIR := "res://assets/models/period_1980s/"
 
 static var _meshes := {}

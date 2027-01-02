@@ -110,7 +110,7 @@ float lamp_streaks(vec3 at, vec3 n, vec3 v, float rough, float draw) {
 		float k = nh * nh * (a2 + dot(off, off));
 		float f = (1.0 - lh) * (1.0 - lh);
 		sum += lamp_heads[i].w * (0.04 + 0.96 * f * f) * a2 * max(l.y, 0.0)
-				/ (k * k * max(0.1, lh * lh) * (4.0 * rough + 2.0) * (d2 + 6.0));
+				/ (k * k * max(0.1, lh * lh) * (4.0 * rough + 2.0) * (d2 + 9.0));
 	}
 	return sum;
 }
@@ -124,6 +124,8 @@ void fragment() {
 	float gloss = 0.5;
 	vec2 lean = vec2(0.0);
 	float draw = 1.0;
+	float sheen = 1.0;
+	float sunken = 1.0;  // what water on the stone leaves of the light a lamp lays on it
 	METALLIC = 0.0;
 	EMISSION = vec3(0.0);
 	if (detail < 0.5) {
@@ -131,7 +133,14 @@ void fragment() {
 		ROUGHNESS = district_road ? mix(0.80, 0.48, rain_amount) : 0.80;
 		SPECULAR = 0.16;
 		if (district_road) {
-			ALBEDO = clamp(texture(albedo_tex, v_xz * 0.42).rgb * tint_color, vec3(0.06), vec3(0.42));
+			vec3 cut = texture(albedo_tex, v_xz * 0.42).rgb;
+			// Two sines stand in for the basins: the film lies between the stones, and lower parts of the street hold more of it.
+			float basin = 0.5 + 0.5 * sin(v_xz.x * 0.31 + 1.7 * sin(v_xz.y * 0.23));
+			float soaked = smoothstep(0.30, 0.90, 0.55 * basin + 0.45 - 2.0 * (dot(cut, vec3(0.333)) - 0.20)) * v_top;
+			ALBEDO = clamp(cut * tint_color, vec3(0.06), vec3(0.42)) * (1.0 - 0.30 * soaked);
+			// With no relief to break it a tighter or stronger lobe lays a smooth disc of paint under the nearest lamp.
+			ROUGHNESS = mix(ROUGHNESS, 0.56, soaked);
+			SPECULAR = mix(0.10, 0.13, soaked);
 		} else if (walk) {
 			// VIS-P2-03: One texture tap, deterministic per-flag atlas cell & half-turn (breaks periodic 2.08m repeat on Low).
 			vec2 slab_uv = v_xz * 0.48;
@@ -180,14 +189,14 @@ void fragment() {
 		// leans its own way, which breaks up the reflection of a lamp.
 		vec2 laid = (fract(dice * 13.0) - 0.5) * (1.0 - smoothstep(0.05, 0.18, span));
 		stone *= 1.0 + 0.17 * laid.x;
-		vec3 grit = micro_detail(slab_uv * 10.0, dx * 10.0, dy * 10.0, VERTEX.z);
+		vec3 grit = micro_detail(slab_uv * 10.0, dx * 10.0, dy * 10.0, -6.0 + (VERTEX.z + 8.0) * (8.0 / 7.0));
 		relief += 0.75 * grit.xy;
 		// Street dirt creeps in from the gutter and from the foot of the walls,
 		// never in a ruled line, and cakes on the risers. A kerb is worn black
 		// along both its arrises.
 		float creep = slab ? 1.0 - smoothstep(0.0, 0.10 + 0.44 * grime, verge) : 0.0;
 		float worn = slab ? 0.0 : edge_bevel_ao * (1.0 - smoothstep(0.0, 0.05, verge));
-		stone *= (1.0 - 0.30 * creep) * (1.0 - worn) * (1.0 - 0.18 * soak - 0.08 * film);
+		stone *= (1.0 - 0.30 * creep) * (1.0 - worn) * (1.0 - 0.24 * soak - 0.09 * film);
 		stone *= mix(slab ? 0.50 : 0.74, 1.0, v_top);
 		if (limewash > 0.0) {
 			// Every kerb was whitewashed for the First of May. What years of boots and slush have left of it is the one
@@ -204,8 +213,8 @@ void fragment() {
 		// grazing angle the streak widens and fades instead of burning out white.
 		float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 		edge *= edge;
-		gloss = wet_roughness + 0.12 * edge;
-		ROUGHNESS = mix(mix(dry, 0.60, soak) + grit.z, gloss, film);
+		gloss = wet_roughness - 0.06 + 0.12 * edge;
+		ROUGHNESS = mix(mix(dry, 0.52, soak) + grit.z, gloss, film);
 		SPECULAR = mix(mix(concrete_specular, 0.24 - 0.05 * edge, soak), 0.42 - 0.10 * edge, film) * mix(0.35, 1.0, face);
 		// Grit bites close up and is averaged away before it can sparkle.
 		float bite = mix(1.9, 0.30, smoothstep(0.008, 0.060, span)) * (1.0 - 0.45 * film);
@@ -232,9 +241,7 @@ void fragment() {
 		float field = 0.65 * texture(puddle_mask_tex, macro).r + 0.35 * broad;
 		float coverage = field * (0.70 + 0.44 * max(wetness, rain_amount));
 		// Under its lamps a street shows how wet it is: the same water, but the film between the pools carries light as well.
-		float brim = road_powered ? 0.075 : 0.0;
-		float water = smoothstep(0.46 - brim, 0.68 - brim, coverage) * v_top;
-		float dampness = smoothstep(0.16 - brim, 0.54 - brim, coverage) * v_top;
+		float brim = road_powered ? 0.095 + 0.07 * rain_amount : 0.05 * rain_amount;
 		vec3 aggregate = texture(albedo_tex, uv).rgb;
 		if (detail > 1.5) {
 			// A turned, larger cut of the same scan takes over across the broad
@@ -244,41 +251,53 @@ void fragment() {
 		}
 		float lum = dot(aggregate, vec3(0.2126, 0.7152, 0.0722));
 		vec3 stone = clamp(mix(vec3(lum), aggregate, 0.35) * tint_color, vec3(0.06), vec3(0.42));
-		// Standing water swallows light: a pool is darker than the stone round it.
-		ALBEDO = stone * (1.0 - 0.24 * dampness - 0.44 * water);
-		// Tyres polish the crown of a stone; the tar between the stones stays dull. The scan itself says which is which.
-		float rough = clamp(dry_roughness_floor + 0.34 * (0.27 - lum), 0.66, 0.88);
-		// The stones stand through water this shallow: a lamp lies on it as a torn
-		// sheet of amber, never as a white disc.
+		// The pale stones of the scan stand proud: water leaves their crowns first and the tar between them last, so the shore of a
+		// pool is drawn stone by stone. Far off a stone is smaller than a pixel, and the level alone decides.
+		float span = max(fwidth(v_xz.x), fwidth(v_xz.y));
+		float near = 1.0 - smoothstep(0.04, 0.20, span);
+		// Proud of its own scan: what is a pale stone in asphalt is the plain face of a concrete slab. The last mip is that mean.
+		float plain = dot(textureLod(albedo_tex, uv, 12.0).rgb, vec3(0.2126, 0.7152, 0.0722));
+		float crown = smoothstep(plain - 0.15, plain + 0.15, lum);
+		float sunk = (0.5 - crown) * near;
+		float level = (coverage - 0.16 + brim) / 0.38;
+		float water = smoothstep(0.32, 0.64, (coverage - 0.46 + brim) / 0.22 + 0.36 * sunk) * v_top;
+		float dampness = smoothstep(0.24, 0.60, level + 0.44 * sunk) * (1.0 - 0.80 * crown * near * (1.0 - smoothstep(0.62, 1.05, level))) * v_top;
+		dampness = max(dampness, water);
+		// Water in the pores lets the light in and not out again. These are encoded values: a third off here is over half off the light.
+		ALBEDO = stone * (1.0 - 0.35 * dampness - 0.20 * water);
+		sunken = 1.0 - 0.25 * dampness - 0.45 * water;
+		// Three surfaces with no haze between them: the dry crown, the film in the tar and the mirror of a pool.
 		float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-		float wet_rough = clamp(puddle_roughness, 0.09, 0.18) + 0.09 * edge * edge;
-		// Damp aggregate round a pool has a dull sheen of its own.
-		float sheen = dampness * (road_powered ? 1.0 : 0.6);
-		ROUGHNESS = mix(mix(rough, 0.50, 0.75 * sheen), wet_rough, water);
-		SPECULAR = mix(mix(0.18, 0.34, sheen), 0.54, water);
+		float rough = clamp(dry_roughness_floor + 0.08 + 0.34 * (0.27 - lum), 0.78, 0.92);
+		float film_rough = mix(0.38, clamp(0.28 + 0.10 * crown + 0.05 * edge, 0.24, 0.38), near);
+		float wet_rough = clamp(0.70 * puddle_roughness - 0.05 * edge * edge, 0.07, 0.16);
+		ROUGHNESS = mix(mix(rough, film_rough, dampness), wet_rough, water);
+		// Under lit lamps the streaks below already draw every lamp: the engine's own lobe at the feet only has to carry the torch.
+		float lobe = road_powered ? near : 0.0;
+		SPECULAR = mix(mix(0.18, mix(0.32, 0.22, lobe), dampness), mix(0.38, 0.20, lobe), water);
 		vec3 bump = texture(normal_tex, uv).rgb;
-		// Grit stands in the tar between the stones of the scan, and drowns with them.
+		// Grit stands in the tar between the stones of the scan, and drowns with them. The distance is stretched: whole to 8 m, gone at 15.
 		vec2 fine_uv = v_xz * 5.0;
-		vec3 grit = micro_detail(fine_uv, dFdx(fine_uv), dFdy(fine_uv), VERTEX.z) * (1.0 - 0.85 * water);
+		vec3 grit = micro_detail(fine_uv, dFdx(fine_uv), dFdy(fine_uv), -6.0 + (VERTEX.z + 8.0) * (8.0 / 7.0)) * (1.0 - 0.45 * dampness - 0.50 * water);
 		bump.xy = clamp(bump.xy + 0.70 * grit.xy, vec2(0.0), vec2(1.0));
 		ROUGHNESS += grit.z;
 		NORMAL_MAP = bump;
 		// A grazing footprint averages aggregate peaks that the normal map can
 		// no longer resolve. Widen the highlight rather than bleaching the road.
-		float span = max(fwidth(v_xz.x), fwidth(v_xz.y));
-		float near = 1.0 - smoothstep(0.04, 0.20, span);
-		NORMAL_MAP_DEPTH = normal_strength * (1.0 - 0.62 * water) * mix(0.36, 1.0, near);
+		NORMAL_MAP_DEPTH = normal_strength * (1.0 - 0.42 * dampness - 0.45 * water) * mix(0.36, 1.0, near);
 		float crest = 0.0;
 		if (!mobile_fast && rain_amount > 0.05 && water > 0.001) {
 			NORMAL = film_normal(NORMAL, v_xz, water, span, TIME, mat3(VIEW_MATRIX), crest);
 		}
 		// At the feet a lamp catches the wet crowns and dies in the tar and the cracks; only standing water holds it whole. Further
 		// off the eye averages the stones, and the plain lobe is right.
-		float crown = smoothstep(0.15, 0.31, lum);
-		film = max(1.22 * water, 0.58 * dampness) * mix(1.0, mix(mix(0.08, 1.35, crown), mix(0.50, 1.0, crown), water), near);
-		gloss = mix(0.35, wet_rough, water);
+		film = max(1.45 * water, 0.62 * dampness) * mix(1.0, mix(mix(0.20, 0.58, crown), mix(0.60, 1.0, crown), water), near);
+		// Rings and wind tip the water to and fro, and the eye adds it up: the streak of a lamp is wider than the mirror is rough.
+		gloss = mix(0.37, wet_rough + 0.08 + 0.05 * rain_amount, water);
+		// The wide lobe of a film takes in the black of the street with the sky; only a pool mirrors the sky alone.
+		sheen = mix(1.0, mix(0.30, 1.0, water), dampness);
 		draw = 1.0 + 0.9 * (1.0 - smoothstep(0.04, 0.45, span));
-		lean = ((bump.rg * 2.0 - 1.0) * mix(0.80, 0.25, water) + vec2(broad - field, field - broad) * 0.05) * near;
+		lean = ((bump.rg * 2.0 - 1.0) * mix(0.66, 0.26, water) + vec2(broad - field, field - broad) * 0.05) * near;
 	} else if (paint > 0.5) {
 		// Worn road paint: tyres have taken it off the crown of every stone, down to the asphalt.
 		float chip = vnoise(v_xz * 6.3 + vec2(2.0, 5.0));
@@ -310,16 +329,16 @@ void fragment() {
 		// Sodium light reddens as it thins: an amber heart, an ochre penumbra. Added to the ambient term, which the
 		// renderer multiplies by the albedo: the stone shows in the pool, and nothing veils it.
 		vec3 lit = lamp_light * pool * mix(vec3(0.92, 0.72, 0.48), vec3(1.0), smoothstep(0.03, 0.42, pool)) * mix(vec3(1.70, 0.46, 0.21), vec3(1.0), spill.x);
-		IRRADIANCE = vec4(lit * (20.0 * mix(0.55, 1.0, v_top)), 0.05);
+		IRRADIANCE = vec4(lit * (20.0 * mix(0.55, 1.0, v_top) * sunken), 0.05);
 		vec3 eye = mat3(INV_VIEW_MATRIX) * VIEW;
 		vec3 n = normalize(mat3(INV_VIEW_MATRIX) * NORMAL + vec3(lean.x, 0.0, lean.y));
 		float climb = 1.0 - clamp(0.7 * reflect(-eye, n).y, 0.0, 1.0);
-		RADIANCE = vec4(mix(sky_high, sky_low, climb * climb * climb), 1.0);
+		RADIANCE = vec4(mix(sky_high, sky_low, climb * climb * climb) * mix(sheen, 1.0, climb * climb), 1.0);
 		if (lamp_count > 0 && film > 0.02) {
 			float streak = film * lamp_streaks(v_world, n, eye, gloss, draw);
 			// Rolls off well under white, so the amber keeps its hue at the exposure of the lit street.
-			streak = streak / (1.0 + streak * 5.2);
-			vec3 amber = lamp_light * mix(vec3(0.94, 0.80, 0.62), vec3(1.0, 1.04, 1.25), smoothstep(0.02, 0.13, streak)) * streak;
+			streak = streak / (1.0 + streak * 6.5);
+			vec3 amber = lamp_light * mix(vec3(0.94, 0.80, 0.62), vec3(1.0, 0.95, 0.95), smoothstep(0.02, 0.13, streak)) * streak;
 			EMISSION = OUTPUT_IS_SRGB ? pow(amber, vec3(0.4545)) : amber;
 		}
 	}

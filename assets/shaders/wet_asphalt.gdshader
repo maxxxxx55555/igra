@@ -33,8 +33,8 @@ void fragment() {
 	float footprint = max(fwidth(v_xz.x), fwidth(v_xz.y));
 	float near_film = 1.0 - smoothstep(0.045, 0.18, footprint);
 	ALBEDO = vec3(0.048, 0.052, 0.057);
-	ROUGHNESS = mix(0.78, 0.66, soaked);
-	SPECULAR = mix(0.15, 0.20, soaked);
+	ROUGHNESS = mix(0.84, 0.34, soaked);
+	SPECULAR = mix(0.15, 0.38, soaked);
 	METALLIC = 0.0;
 	EMISSION = vec3(0.0);
 	float fresnel = 0.0;
@@ -46,8 +46,9 @@ void fragment() {
 		float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 		fresnel = min(rim * rim * rim * rim, 0.55);
 		ALBEDO *= 1.0 - 0.18 * pool;
-		ROUGHNESS = mix(0.77, 0.28, pool * mix(0.72, 1.0, near_film));
-		SPECULAR = mix(0.16, 0.35, pool);
+		// Standing water is a mirror; far off its ripples are finer than a pixel and widen the light again.
+		ROUGHNESS = mix(ROUGHNESS, mix(0.24, 0.10, near_film), pool);
+		SPECULAR = mix(SPECULAR, 0.50, pool);
 		if (powered) {
 			EMISSION = 0.31 * vec3(1.0, 0.66, 0.31) * water_sheen(v_xz, pool, fresnel, footprint, TIME, glint);
 			if (!mobile_fast && reflection_strength > 0.0) {

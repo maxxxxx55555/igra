@@ -376,11 +376,14 @@ GRAPHS = {}
 
 
 def weathered(name, base, rough=0.82, metal=0.0, vary=0.16, wear=0.0, under=(0.36, 0.33, 0.30), under_metal=0.0, rust=0.0, streaks=0.0,
-		mud=None, grime=0.75, reach=0.10, bump=0.0004, grit=120.0, radius=0.004, grain=None, overlay=False, dust=0.0):
+		mud=None, grime=0.75, reach=0.10, bump=0.0004, grit=120.0, radius=0.004, grain=None, overlay=False, dust=0.0, each=0.0,
+		foot=0.0, weep=None):
 	"""Paint, iron, rubber, wood or glass that has stood outside for ten winters.
 
 	wear: 0..1 chipped arrises. rust: 0..1 blooms under the chips and at the foot. mud: (from, to, amount) in height.
 	overlay: the albedo holds the dirt alone and `cover` says where, so the paint below takes any tint.
+	foot: the height from which rust climbs. weep: (top, length, tint) of the long stains that run down from a ledge.
+	each: how far loose pieces of one mesh, such as bricks, differ in tone.
 	"""
 	if SHAPES_ONLY:
 		return bpy.data.materials.new(name)
@@ -392,7 +395,10 @@ def weathered(name, base, rough=0.82, metal=0.0, vary=0.16, wear=0.0, under=(0.3
 	near = g.ao(reach)
 	wide = g.ao(reach * 5.0)
 	open_ = g.step(near, 0.45, 0.80)
-	colour = g.shade(base, g.add(1.0 - vary, g.mul(vary, broad), g.mul(vary * 0.8, patch), g.mul(vary * 0.7, fine)))
+	tone = g.add(1.0 - vary, g.mul(vary, broad), g.mul(vary * 0.8, patch), g.mul(vary * 0.7, fine))
+	if each > 0.0:
+		tone = g.mul(tone, g.add(1.0 - 0.5 * each, g.mul(each, g.geo.outputs["Random Per Island"])))
+	colour = g.shade(base, tone)
 	paint, cover = colour, 0.0
 	gloss, shine = g.add(rough - 0.05, g.mul(0.10, patch)), metal
 
@@ -418,8 +424,12 @@ def weathered(name, base, rough=0.82, metal=0.0, vary=0.16, wear=0.0, under=(0.3
 		if rust > 0.0:
 			lay(g.mix(fine, tuple(c * 0.55 for c in RUST), RUST), g.mul(min(1.0, 0.5 + rust), g.step(chip, limit + 0.045, limit + 0.11)), 0.95, 0.0)
 	if rust > 0.0:
-		foot = g.add(g.mul(0.42, g.step(g.xyz[2], 0.34, 0.0)), g.mul(0.80, patch), g.mul(0.25, g.flip(near)))
+		foot = g.add(g.mul(0.42, g.step(g.xyz[2], foot + 0.34, foot)), g.mul(0.80, patch), g.mul(0.25, g.flip(near)))
 		lay(g.mix(patch, tuple(c * 0.6 for c in RUST), RUST), g.mul(rust, g.step(foot, 0.72, 0.92)), 0.95, 0.0)
+	if weep is not None:
+		top, length, tint = weep
+		tongue = g.add(g.noise(1.0, 3.0, 0.55, (31.0, 31.0, 0.55)), g.mul(0.34, g.step(g.xyz[2], top - length, top)), g.mul(0.14, patch))
+		lay(tint, g.mul(0.78, g.step(tongue, 0.80, 1.00), g.step(g.xyz[2], top - length, top - 0.55 * length)), 0.90, 0.0)
 	lay((0.085, 0.072, 0.060), g.mul(grime, g.step(g.add(near, g.mul(0.22, patch)), 0.98, 0.42)), 0.92, 0.0)
 	if mud is not None:
 		low, high, amount = mud
@@ -443,9 +453,10 @@ class Kit:
 		self.high = []
 		self.see_through = []
 
-	def add(self, bm, skins, density=1.0, copies=(Matrix.Identity(4),), high=True, aside=False):
+	def add(self, bm, skins, density=1.0, copies=(Matrix.Identity(4),), high=True, aside=False, unseen=()):
 		"""skins: one (slot, material) for the whole part or a list that the faces index.
 
+		unseen: directions whose faces nobody can look at; they get a fifth of the texels.
 		aside: the part is baked from a stand-in, `kit.aside`, so that it leaves no print on what it covers.
 		"""
 		skins = skins if isinstance(skins, list) else [skins]
@@ -453,7 +464,7 @@ class Kit:
 			self.detail(placed(bm.copy(), self.aside), [s[1] for s in skins])
 			copies, high = [self.aside, *copies], False
 		bmesh.ops.triangulate(bm, faces=bm.faces, quad_method="BEAUTY", ngon_method="BEAUTY")
-		self.low.append((bm, skins, density, copies))
+		self.low.append((bm, skins, density, copies, unseen))
 		if SHAPES_ONLY:
 			spot = sum((v.co for v in bm.verts), Vector()) / max(len(bm.verts), 1)
 			print("PART %4d x%d %s at %.2f %.2f %.2f" % (len(bm.faces), len(copies), skins[0][0], *spot))
@@ -462,9 +473,9 @@ class Kit:
 			for m in copies:
 				self.detail(placed(bm.copy(), m), [s[1] for s in skins])
 
-	def add_round(self, turned, sides, skins, density=1.0, copies=(Matrix.Identity(4),), fine=40):
+	def add_round(self, turned, sides, skins, density=1.0, copies=(Matrix.Identity(4),), fine=40, unseen=()):
 		"""`turned(sides)` builds the same round part coarse for the game and fine for the bake."""
-		self.add(turned(sides), skins, density, copies, high=False)
+		self.add(turned(sides), skins, density, copies, high=False, unseen=unseen)
 		if not SHAPES_ONLY:
 			for m in copies:
 				smooth = placed(turned(fine), m)
@@ -481,10 +492,11 @@ class Kit:
 		materials = materials if isinstance(materials, list) else [materials]
 		(self.see_through if glassy else self.high).append(to_object(bm, self.name + "_high", materials))
 
-	def assemble(self, margin):
+	def assemble(self, margin, **pack):
+		"""pack: more options for the island packer; the plain one takes minutes on hundreds of small islands."""
 		slots = []
 		parts = []
-		for bm, skins, density, copies in self.low:
+		for bm, skins, density, copies, _ in self.low:
 			for slot, _ in skins:
 				if slot not in slots:
 					slots.append(slot)
@@ -500,7 +512,7 @@ class Kit:
 		bpy.ops.mesh.select_all(action="SELECT")
 		bpy.ops.uv.smart_project(angle_limit=math.radians(58.0), island_margin=0.0, scale_to_bounds=False)
 		bpy.ops.object.mode_set(mode="OBJECT")
-		for obj, (_, _, density, _) in zip(parts, self.low):
+		for obj, (_, _, density, _, unseen) in zip(parts, self.low):
 			uv = obj.data.uv_layers.active.data
 			flat = np.empty(len(uv) * 2, np.float32)
 			uv.foreach_get("uv", flat)
@@ -509,14 +521,18 @@ class Kit:
 			a, b = tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
 			plan = np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]).sum() / 2
 			skin = sum(p.area for p in obj.data.polygons)
-			uv.foreach_set("uv", flat * math.sqrt(skin / max(plan, 1e-9)) * density)
+			flat *= math.sqrt(skin / max(plan, 1e-9)) * density
+			for p in obj.data.polygons:
+				if any(p.normal.dot(Vector(way)) > 0.95 for way in unseen):
+					flat[p.loop_start * 2:(p.loop_start + p.loop_total) * 2] *= 0.2
+			uv.foreach_set("uv", flat)
 		bpy.ops.object.mode_set(mode="EDIT")
 		bpy.ops.mesh.select_all(action="SELECT")
 		bpy.ops.uv.select_all(action="SELECT")
-		bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method="FRACTION", margin=margin)
+		bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method="FRACTION", margin=margin, **pack)
 		bpy.ops.object.mode_set(mode="OBJECT")
 		pieces = []
-		for obj, (_, skins, _, copies) in zip(parts, self.low):
+		for obj, (_, skins, _, copies, _) in zip(parts, self.low):
 			for k, m in enumerate(copies):
 				bm = bmesh.new()
 				bm.from_mesh(obj.data)

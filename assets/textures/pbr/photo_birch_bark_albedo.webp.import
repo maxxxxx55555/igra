@@ -3,8 +3,8 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d12xvb757ttop"
-path.s3tc="res://.godot/imported/photo_birch_bark_albedo.webp-c7be083e82ad1ff6373ffe52d6e950da.s3tc.ctex"
-path.etc2="res://.godot/imported/photo_birch_bark_albedo.webp-c7be083e82ad1ff6373ffe52d6e950da.etc2.ctex"
+path.bptc="res://.godot/imported/photo_birch_bark_albedo.webp-c7be083e82ad1ff6373ffe52d6e950da.bptc.ctex"
+path.astc="res://.godot/imported/photo_birch_bark_albedo.webp-c7be083e82ad1ff6373ffe52d6e950da.astc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -13,12 +13,12 @@ metadata={
 [deps]
 
 source_file="res://assets/textures/pbr/photo_birch_bark_albedo.webp"
-dest_files=["res://.godot/imported/photo_birch_bark_albedo.webp-c7be083e82ad1ff6373ffe52d6e950da.s3tc.ctex", "res://.godot/imported/photo_birch_bark_albedo.webp-c7be083e82ad1ff6373ffe52d6e950da.etc2.ctex"]
+dest_files=["res://.godot/imported/photo_birch_bark_albedo.webp-c7be083e82ad1ff6373ffe52d6e950da.bptc.ctex", "res://.godot/imported/photo_birch_bark_albedo.webp-c7be083e82ad1ff6373ffe52d6e950da.astc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

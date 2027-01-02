@@ -140,6 +140,8 @@ static func detailed(mat: StandardMaterial3D, set_name: String) -> Material:
 	close.set_shader_parameter(&"specular", 0.0 if mat.specular_mode == BaseMaterial3D.SPECULAR_DISABLED else mat.metallic_specular)
 	close.set_shader_parameter(&"detail_normal", DETAIL[set_name])
 	if set_name == "photo_birch_bark":
+		# The palest bark in the game: an arm away the torch left it no grain.
+		close.set_shader_parameter(&"tint", mat.albedo_color * Color(0.86, 0.85, 0.84))
 		close.set_shader_parameter(&"detail_across", true)
 		close.set_shader_parameter(&"detail_depth", 0.55)
 	if mat.ao_texture != null:

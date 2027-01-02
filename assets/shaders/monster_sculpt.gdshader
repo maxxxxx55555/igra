@@ -159,7 +159,7 @@ void fragment() {
 		slope = ((vec2(cx.b, cy.b) - lx) * 3.0 - vec2(swell)) * relief_span + (lx - vec2(y)) * 6.0 * CUT;
 		slope *= bump * (1.0 - 0.5 * blur) * (1.0 - 0.9 * melt) / stride;
 	}
-	vec3 weave = micro_detail(UV * detail_tile, ux * detail_tile, uy * detail_tile, VERTEX.z);
+	vec3 weave = micro_detail(UV * detail_tile, ux * detail_tile, uy * detail_tile, -6.0 + (VERTEX.z + 8.0) * (8.0 / 7.0));
 	slope += vec2(-weave.x, weave.y) * detail_depth;
 
 	vec3 n = normalize(NORMAL);
@@ -186,7 +186,7 @@ void fragment() {
 	if (baked) {
 		// What the eye can see the torch beside it can reach: no thread of a fold turns right away from both, or grazing cloth is soot.
 		vec3 eye = normalize(VIEW);
-		n = normalize(n + eye * max(0.0, 0.22 - dot(n, eye)));
+		n = normalize(n + eye * max(0.0, 0.42 - dot(n, eye)));
 	}
 	// Every rag of a black mass has a side of its own, and at spotting range each of them is one pixel of light or of dark. There the light
 	// goes by the hull round all of them.
@@ -248,10 +248,11 @@ void fragment() {
 	ALBEDO = tone;
 	ROUGHNESS = clamp(mix(mix(0.95, 0.86, open), mix(0.56, 0.36, high), soak) + 0.08 * (fine - 0.5) + 0.24 * blur * soak, 0.32, 1.0);
 	if (baked) {
-		ROUGHNESS = clamp(mix(map.g, 0.36, hit), 0.08, 1.0);
+		// Mud on a hem is damp, not varnished: under 0.44 every crumb of it throws the torch back as a white speck.
+		ROUGHNESS = clamp(mix(map.g, 0.36, hit), 0.44, 1.0);
 	}
 	ROUGHNESS = clamp(ROUGHNESS + weave.z, 0.08, 1.0);
-	SPECULAR = mix(baked ? 0.07 : 0.16, gloss, soak);
+	SPECULAR = mix(baked ? 0.07 : 0.16, baked ? 0.5 * gloss : gloss, soak);
 	METALLIC = 0.0;
 	// Past arm's length the hollows let go of half their depth, or a body at fighting range is a hole cut in the street.
 	float off = smoothstep(3.0, 8.0, -VERTEX.z);
