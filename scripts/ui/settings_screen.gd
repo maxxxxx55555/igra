@@ -377,13 +377,19 @@ func _on_setting_changed(key: String, value: Variant) -> void:
 	# values without turning a tier's FPS recommendation into an explicit cap.
 	elif key in ["fps_cap", "shadows", "textures", "effects", "graphics_tier"]:
 		var select := _tabs.find_child(key.to_pascal_case() + "Select", true, false) as OptionButton
-		select.select(int(value))
+		if select != null:
+			select.select(clampi(int(value), 0, maxi(0, select.item_count - 1)))
 	elif key == "haptics":
-		(_tabs.find_child("HapticsToggle", true, false) as CheckBox).set_pressed_no_signal(bool(value))
+		var cb := _tabs.find_child("HapticsToggle", true, false) as CheckBox
+		if cb != null:
+			cb.set_pressed_no_signal(bool(value))
 	elif key in ["touch_sensitivity", "deadzone"]:
 		var slider := _tabs.find_child(key.to_pascal_case() + "Slider", true, false) as HSlider
-		slider.set_value_no_signal(float(value))
-		(slider.get_parent().get_node("Value") as Label).text = "%.2f" % slider.value
+		if slider != null:
+			slider.set_value_no_signal(float(value))
+			var val_lbl := slider.get_parent().get_node_or_null("Value") as Label
+			if val_lbl != null:
+				val_lbl.text = "%.2f" % slider.value
 
 
 func _sync_difficulty() -> void:
@@ -574,9 +580,8 @@ func _build_accessibility_tab(parent: VBoxContainer) -> void:
 	# Hands and attention: the touch buttons within one thumb's reach and no hold gestures; HUD information that does not fade
 	_toggle(parent, LocalizationManager.t("One-Handed Mode"), "one_handed")
 	# C50-UI-26: Minimal PUBG-style HUD default (0) vs Expanded layout (1).
-	_dropdown(parent, "HUD Layout" if LocalizationManager.current_lang != "ru" else "Раскладка HUD", "hud_layout",
-		["Minimal" if LocalizationManager.current_lang != "ru" else "Минимальный",
-			"Expanded" if LocalizationManager.current_lang != "ru" else "Расширенный"],
+	_dropdown(parent, LocalizationManager.t("SETTINGS_HUD_LAYOUT"), "hud_layout",
+		[LocalizationManager.t("SETTINGS_HUD_MINIMAL"), LocalizationManager.t("SETTINGS_HUD_EXPANDED")],
 		func(idx: int) -> void: SettingsManager.set_hud_layout(idx))
 	_toggle(parent, LocalizationManager.t("Clear Objectives"), "clear_objectives")
 
@@ -589,7 +594,7 @@ func _build_store_tab(parent: VBoxContainer) -> void:
 	hint.text = LocalizationManager.t("SETTINGS_STORE_HINT")
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
-	hint.add_theme_font_size_override("font_size", 15)
+	hint.add_theme_font_size_override("font_size", 16)
 	parent.add_child(hint)
 
 	var restore := Button.new()
@@ -615,7 +620,7 @@ func _build_store_tab(parent: VBoxContainer) -> void:
 	note.text = LocalizationManager.t("SETTINGS_AD_PRIVACY_HINT")
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_DIM)
-	note.add_theme_font_size_override("font_size", 14)
+	note.add_theme_font_size_override("font_size", 16)
 	parent.add_child(note)
 
 	var policy := Button.new()
@@ -827,7 +832,7 @@ func _open_privacy_modal(opener: Button = null) -> void:
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	body.add_theme_font_size_override("font_size", 15)
+	body.add_theme_font_size_override("font_size", 16)
 	body.add_theme_color_override("font_color", ThemeProvider.COLOR_TEXT_LIGHT)
 	scroll.add_child(body)
 

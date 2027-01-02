@@ -1925,5 +1925,10 @@
   "PAYPHONE_CLUE_AHEAD": "«Реле прямо перед тобой. Метров: %d. Поспеши».",
   "PAYPHONE_CLUE_BEHIND": "«Реле у тебя за спиной. Метров: %d. Оно там не одно».",
   "PAYPHONE_CLUE_LEFT": "«Реле слева от тебя. Метров: %d. Иди тихо».",
-  "PAYPHONE_CLUE_RIGHT": "«Реле справа от тебя. Метров: %d. Иди тихо»."
+  "PAYPHONE_CLUE_RIGHT": "«Реле справа от тебя. Метров: %d. Иди тихо».",
+  "SETTINGS_HUD_LAYOUT": "Вид интерфейса",
+  "SETTINGS_HUD_MINIMAL": "Минимальный",
+  "SETTINGS_HUD_EXPANDED": "Расширенный",
+  "SKILL_XP_UNIT": "опыта",
+  "SKILL_NEXT_LEVEL_SHORT": "До уровня:"
 }

@@ -110,6 +110,8 @@ const WOW_CUE_BY_KIND: Dictionary = {
 ## bus fader (default_bus_layout.tres), not by burying the individual stems.
 const LAYER_DB: float = -12.0
 const FADE_TIME: float = 2.0          ## Длительность кроссфейда, с (GDD.md:359-362, A02)
+const DARK_REST_RETURN_FADE: float = 3.6  ## Gentle swell waking from a quiet rest in dark districts
+const DARK_TAPE_DRIFT: float = 0.004  ## Subtle analog reel-to-reel pitch drift (< 7 cents), synced bed+stem
 ## Wave 3: the Music bus sat at -9.5 dB in the windowed gate; the owner's
 ## reference wants the bed under the mix, so the working level drops 5 dB and
 ## the new nocturnal lantern loop rides under it.
@@ -197,6 +199,9 @@ var _active_dark_pitch: float = 1.0
 var _run_seed: int = 0
 var _bed_timer: Timer = null
 var _resting: bool = false
+var _last_dark_key_idx: int = -1
+var _last_fade_from_mood: Mood = Mood.MENU
+var _last_woke_from_rest: bool = false
 var _breath: float = 1.0
 var _stem_turn: int = 0
 ## FINAL PERFECTION P0: раньше _ready() автозагрузки включал музыку и все
@@ -439,6 +444,8 @@ func set_mood(new_mood: Mood, instant: bool = false, force: bool = false) -> voi
 		return
 	if new_mood == Mood.AMBIENT and mood != Mood.AMBIENT:
 		_bed_turn += 1  # the bed comes back after a fight or a boss: a turn further, so it does not start where it started before
+	_last_fade_from_mood = mood
+	_last_woke_from_rest = _resting and new_mood == Mood.AMBIENT
 	mood = new_mood
 	_awaits_voice = false
 	if not _audio_unlocked:
@@ -496,7 +503,12 @@ func _commit_bed_started(deck: AudioStreamPlayer, stream: AudioStream, new_mood:
 	_active = deck
 	if new_mood in [Mood.AMBIENT, Mood.TENSION, Mood.BATTLE]:
 		var scale_div := _active_dark_pitch if (new_mood == Mood.AMBIENT and AMBIENCE_DARK_BY_DISTRICT.values().has(_ambient_path)) else 1.0
-		_bed_timer.start(bed_time(stream.get_length()) / maxf(scale_div, 0.5))
+		var base_span := bed_time(stream.get_length())
+		if new_mood == Mood.AMBIENT and AMBIENCE_DARK_BY_DISTRICT.values().has(_ambient_path):
+			# Organic phrase-length breathing (±14%) per turn so dark districts never feel metronomic.
+			var breath_u := float(bed_slot(_bed_turn + 3, 1, _run_seed + hash(_ambient_path))["offset"])
+			base_span *= lerpf(0.88, 1.12, breath_u)
+		_bed_timer.start(base_span / maxf(scale_div, 0.5))
 	else:
 		_bed_timer.stop()
 	track_changed.emit(int(new_mood))
@@ -537,13 +549,19 @@ func _sync_dark_stem_pitch(pitch: float) -> void:
 	if is_instance_valid(dark_stem) and absf(dark_stem.pitch_scale - _active_dark_pitch) > 0.0001:
 		dark_stem.pitch_scale = _active_dark_pitch
 
+func _transition_fade_time(kind: Mood) -> float:
+	if kind == Mood.AMBIENT and _last_woke_from_rest and AMBIENCE_DARK_BY_DISTRICT.values().has(_ambient_path):
+		return DARK_REST_RETURN_FADE
+	return FADE_TIME
+
 func _crossfade(prev: AudioStreamPlayer, next: AudioStreamPlayer, stream: AudioStream, kind: Mood) -> void:
 	if not _start_bed(next, stream, kind):
 		return
 	_commit_bed_started(next, stream, kind)
+	var fade_dur := _transition_fade_time(kind)
 	_fade = _new_fade()
 	_fade.tween_method(_mix_beds.bind(prev, next, prev.volume_linear, next.volume_linear,
-		db_to_linear(_track_db(kind))), 0.0, 1.0, FADE_TIME)
+		db_to_linear(_track_db(kind))), 0.0, 1.0, fade_dur)
 	_fade.tween_callback(_retire.bind(prev))
 
 # Orthogonal gain curves preserve power, also when reversing midway:
@@ -701,6 +719,7 @@ func _refresh_district_ambience() -> void:
 		return
 	_ambient_path = path
 	_bed_turn = 0
+	_last_dark_key_idx = -1
 	if mood == Mood.AMBIENT:
 		set_mood(Mood.AMBIENT, false, true)
 
@@ -724,7 +743,19 @@ func _on_bed_done() -> void:
 		_turn_over_bed()
 
 func _bed_key() -> float:
-	return DARK_KEYS[_bed_turn % DARK_KEYS.size()] if AMBIENCE_DARK_BY_DISTRICT.values().has(_ambient_path) else 1.0
+	if not AMBIENCE_DARK_BY_DISTRICT.values().has(_ambient_path):
+		_last_dark_key_idx = -1
+		return 1.0
+	var count := DARK_KEYS.size()
+	var seed_mix := absi(_run_seed + hash(_ambient_path))
+	var idx := (_bed_turn + seed_mix) % count
+	# Avoid repeating the same harmonic key on consecutive dark turns.
+	if idx == _last_dark_key_idx and count > 1:
+		idx = (idx + 1 + (seed_mix % (count - 1))) % count
+	_last_dark_key_idx = idx
+	# Subtle analog reel-to-reel tape drift (< 7 cents), always mirrored onto ambient_dark stem.
+	var drift_u := float(bed_slot(_bed_turn, 1, seed_mix * 31 + 17)["offset"]) * 2.0 - 1.0
+	return DARK_KEYS[idx] * (1.0 + drift_u * DARK_TAPE_DRIFT)
 
 ## How long a bed of this length plays before it rests: whole loops, as near to BED_SEC as they come, at least one.
 static func bed_time(length: float) -> float:

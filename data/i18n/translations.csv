@@ -1963,3 +1963,8 @@ PAYPHONE_CLUE_AHEAD,"""The relay is right in front of you. Metres: %d. Hurry."""
 PAYPHONE_CLUE_BEHIND,"""The relay is behind you. Metres: %d. It is not alone.""",«Реле у тебя за спиной. Метров: %d. Оно там не одно».
 PAYPHONE_CLUE_LEFT,"""The relay is on your left. Metres: %d. Go quietly.""",«Реле слева от тебя. Метров: %d. Иди тихо».
 PAYPHONE_CLUE_RIGHT,"""The relay is on your right. Metres: %d. Go quietly.""",«Реле справа от тебя. Метров: %d. Иди тихо».
+SETTINGS_HUD_LAYOUT,HUD Layout,Вид интерфейса
+SETTINGS_HUD_MINIMAL,Minimal,Минимальный
+SETTINGS_HUD_EXPANDED,Expanded,Расширенный
+SKILL_XP_UNIT,XP,опыта
+SKILL_NEXT_LEVEL_SHORT,Next level:,До уровня:

@@ -1925,5 +1925,10 @@
   "PAYPHONE_CLUE_AHEAD": "\"The relay is right in front of you. Metres: %d. Hurry.\"",
   "PAYPHONE_CLUE_BEHIND": "\"The relay is behind you. Metres: %d. It is not alone.\"",
   "PAYPHONE_CLUE_LEFT": "\"The relay is on your left. Metres: %d. Go quietly.\"",
-  "PAYPHONE_CLUE_RIGHT": "\"The relay is on your right. Metres: %d. Go quietly.\""
+  "PAYPHONE_CLUE_RIGHT": "\"The relay is on your right. Metres: %d. Go quietly.\"",
+  "SETTINGS_HUD_LAYOUT": "HUD Layout",
+  "SETTINGS_HUD_MINIMAL": "Minimal",
+  "SETTINGS_HUD_EXPANDED": "Expanded",
+  "SKILL_XP_UNIT": "XP",
+  "SKILL_NEXT_LEVEL_SHORT": "Next level:"
 }

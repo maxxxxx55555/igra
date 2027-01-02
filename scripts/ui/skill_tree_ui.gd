@@ -65,7 +65,7 @@ func _fit() -> void:
 	sheet.size = room
 	sheet.set_deferred("size", room)
 	skill_points_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if compact else Control.SIZE_SHRINK_CENTER
-	skill_points_label.add_theme_font_size_override("font_size", 15 if compact else 18)
+	skill_points_label.add_theme_font_size_override("font_size", 16 if compact else 18)
 	# Press and hover own a Button's scale, so outside the sheet its size and type are in canvas units.
 	close_button.top_level = compact
 	var grow := unit if compact else 1.0
@@ -128,8 +128,8 @@ func _refresh(_skill_id: Variant = null) -> void:
 func _refresh_progress() -> void:
 	skill_points_label.text = "%s: %d" % [LocalizationManager.t("SKILL POINTS"), SkillTreeManager.get_skill_points()]
 	if XpManager.get_level() < XpManager.MAX_LEVEL:
-		var xp_label := "опыта" if LocalizationManager.current_lang == "ru" else "XP"
-		var next_txt := "До уровня:" if LocalizationManager.current_lang == "ru" else (LocalizationManager.t("next_level") + ":")
+		var xp_label := LocalizationManager.t("SKILL_XP_UNIT")
+		var next_txt := LocalizationManager.t("SKILL_NEXT_LEVEL_SHORT")
 		skill_points_label.text += "    ·    %s %d / %d %s" % [
 			next_txt, XpManager.get_current_xp(),
 			XpManager.save_data()["xp_to_next"], xp_label

@@ -149,7 +149,7 @@ func _build() -> void:
 	_modifiers = Label.new()
 	_modifiers.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_modifiers.add_theme_color_override("font_color", ThemeProvider.COLOR_AMBER)
-	_modifiers.add_theme_font_size_override("font_size", 15)
+	_modifiers.add_theme_font_size_override("font_size", 16)
 	vb.add_child(_modifiers)
 	_refresh_modifiers()
 
