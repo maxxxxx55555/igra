@@ -15,6 +15,7 @@ const HEROES := {
 	&"industrial": ["FactoryHall"],
 	&"substation": ["BallastPad", "YardFenceF"],
 	&"power_station": ["TurbineHall"],
+	&"gas_station": ["GasStationCanopy"],
 }
 
 var passed := 0
@@ -198,6 +199,14 @@ func _check_heroes() -> void:
 		else:
 			var at := Vector3(box.get_center().x, box.position.y + 0.95, box.get_center().z)
 			expect(_hits(body, Transform3D(Basis.IDENTITY, at), holder) > 0, hero + " can be walked through")
+	if _id == &"gas_station":
+		var pumps := _root.get_node("Props/DistrictDressing/D11PeriodProps").find_children("FuelPump1980s", "MeshInstance3D", true, false)
+		expect(pumps.size() == 2, "D6 fuel pump GLBs missing")
+		for pump: MeshInstance3D in pumps:
+			var solids := pump.get_parent().find_children("Solids*", "StaticBody3D", true, false)
+			expect(not solids.is_empty() and ((solids[0] as StaticBody3D).collision_layer & 1) != 0, "FuelPump1980s lacks Layer-1 collision")
+			var pump_box := pump.global_transform * pump.get_aabb()
+			expect(_hits(body, Transform3D(Basis.IDENTITY, pump_box.get_center() + Vector3.UP * 0.45), pump.get_parent()) > 0, "FuelPump1980s can be walked through")
 
 
 ## Every trunk and every period prop has its own body, and none stands inside another solid.

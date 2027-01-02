@@ -1550,7 +1550,7 @@ func _spawn_destructibles(ground: _Ground, blocks: PackedVector2Array, roads: Ar
 				placed += 1
 
 func _spawn_first_route_identity(ground: _Ground, roads: Array[Rect2]) -> void:
-	if _district_id not in [&"school", &"hospital", &"police", &"warehouses", &"industrial", &"substation", &"power_station"]:
+	if _district_id not in [&"school", &"hospital", &"police", &"warehouses", &"industrial", &"substation", &"power_station", &"gas_station"]:
 		return
 	if get_node_or_null("FirstRouteIdentity") != null:
 		return
@@ -1580,6 +1580,7 @@ func _spawn_first_route_identity(ground: _Ground, roads: Array[Rect2]) -> void:
 		return mi
 	var concrete := mk_mat.call("concrete_slabs", Color(0.50, 0.50, 0.48), 0.90) as StandardMaterial3D
 	var iron := mk_mat.call("rusted_metal", Color(0.24, 0.25, 0.26), 0.68, 0.55) as StandardMaterial3D
+	var enamel := mk_mat.call("photo_enamel_metal", Color(0.46, 0.40, 0.30), 0.78, 0.25) as StandardMaterial3D
 	var dark_glass := StandardMaterial3D.new()
 	dark_glass.albedo_color = Color(0.05, 0.07, 0.09)
 	dark_glass.roughness = 0.16
@@ -1696,6 +1697,14 @@ func _spawn_first_route_identity(ground: _Ground, roads: Array[Rect2]) -> void:
 			duct.rotation_degrees = Vector3(0.0, 0.0, 90.0)
 			duct.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			holder.add_child(duct)
+		&"gas_station":
+			# Weathered Soviet concrete/enamel fuel island and glazed service kiosk; no digital signage.
+			add_box.call(holder, "GasStationCanopy", Vector3(9.4, 0.24, 5.6), Vector3(0.0, 3.1, 1.8), concrete)
+			add_box.call(holder, "GasStationPlinth", Vector3(7.2, 0.18, 1.0), Vector3(0.0, 0.09, 1.3), concrete)
+			add_box.call(holder, "GasStationKiosk", Vector3(3.4, 2.6, 1.8), Vector3(0.0, 1.3, -1.0), enamel)
+			add_box.call(holder, "GasStationGlazing", Vector3(2.8, 1.5, 0.08), Vector3(0.0, 1.6, -1.94), dark_glass)
+			for cx: float in [-4.0, 4.0]:
+				add_box.call(holder, "GasStationColumn", Vector3(0.24, 3.0, 0.24), Vector3(cx, 1.5, 3.7), concrete)
 	if not _seat_first_route(holder, ground, roads):
 		push_warning("No lot ahead of the arrival in " + String(_district_id))
 		holder.free()
@@ -1768,7 +1777,7 @@ func _add_landmark_solids(holder: Node3D) -> void:
 	for part: MeshInstance3D in holder.get_children():
 		var shell := part.mesh.get_aabb()
 		var box := part.transform * shell
-		if box.position.y > 2.0 or shell.size[shell.size.min_axis_index()] < 0.07 or String(part.name).contains("Win") or String(part.name).contains("Glaz"):
+		if (box.position.y > 2.0 and String(part.name) != "GasStationCanopy") or shell.size[shell.size.min_axis_index()] < 0.07 or String(part.name).contains("Win") or String(part.name).contains("Glaz"):
 			continue
 		var collider := CollisionShape3D.new()
 		if part.mesh is CylinderMesh:
