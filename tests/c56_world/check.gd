@@ -15,7 +15,7 @@ const HEROES := {
 	&"industrial": ["FactoryHall"],
 	&"substation": ["BallastPad", "YardFenceF"],
 	&"power_station": ["TurbineHall"],
-	&"gas_station": ["GasStationCanopy"],
+	&"gas_station": ["GasStationCanopy", "GasStationKiosk"],
 }
 
 var passed := 0

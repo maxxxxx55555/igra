@@ -1580,7 +1580,7 @@ func _spawn_first_route_identity(ground: _Ground, roads: Array[Rect2]) -> void:
 		return mi
 	var concrete := mk_mat.call("concrete_slabs", Color(0.50, 0.50, 0.48), 0.90) as StandardMaterial3D
 	var iron := mk_mat.call("rusted_metal", Color(0.24, 0.25, 0.26), 0.68, 0.55) as StandardMaterial3D
-	var enamel := mk_mat.call("photo_enamel_metal", Color(0.46, 0.40, 0.30), 0.78, 0.25) as StandardMaterial3D
+	var enamel := mk_mat.call("photo_red_enamel_metal", Color(0.46, 0.40, 0.30), 0.78, 0.25) as StandardMaterial3D
 	var dark_glass := StandardMaterial3D.new()
 	dark_glass.albedo_color = Color(0.05, 0.07, 0.09)
 	dark_glass.roughness = 0.16
@@ -1702,7 +1702,7 @@ func _spawn_first_route_identity(ground: _Ground, roads: Array[Rect2]) -> void:
 			add_box.call(holder, "GasStationCanopy", Vector3(9.4, 0.24, 5.6), Vector3(0.0, 3.1, 1.8), concrete)
 			add_box.call(holder, "GasStationPlinth", Vector3(7.2, 0.18, 1.0), Vector3(0.0, 0.09, 1.3), concrete)
 			add_box.call(holder, "GasStationKiosk", Vector3(3.4, 2.6, 1.8), Vector3(0.0, 1.3, -1.0), enamel)
-			add_box.call(holder, "GasStationGlazing", Vector3(2.8, 1.5, 0.08), Vector3(0.0, 1.6, -1.94), dark_glass)
+			add_box.call(holder, "GasStationGlazing", Vector3(2.8, 1.5, 0.08), Vector3(0.0, 1.6, -0.06), dark_glass)
 			for cx: float in [-4.0, 4.0]:
 				add_box.call(holder, "GasStationColumn", Vector3(0.24, 3.0, 0.24), Vector3(cx, 1.5, 3.7), concrete)
 	if not _seat_first_route(holder, ground, roads):
